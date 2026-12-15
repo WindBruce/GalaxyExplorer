@@ -398,6 +398,26 @@ test('FTL respects range and fuel', () => {
   assert.equal(state.stats.jumpsMade, state.stats.jumpsMade); // stat tracked elsewhere
 });
 
+test('a combat save carries no renderer meshes and keeps hostile ids unique', () => {
+  const state = freshState('combat-save');
+  state.combat.spawn(1, 'pirate');
+  // The renderer hangs its mesh on each hostile; `toJSON` is what makes
+  // JSON.stringify write the whole object graph into the save.
+  state.combat.hostiles[0]._mesh = { toJSON: () => ({ metadata: { type: 'Object' } }), position: { set() {} } };
+  const save = JSON.parse(JSON.stringify(state.serialize()));
+  assert.equal(save.combat.hostiles[0]._mesh, undefined, 'no mesh is written into the save');
+
+  // A save written by an older build can still contain one.
+  save.combat.hostiles[0]._mesh = { metadata: { type: 'Object' } };
+  const loaded = freshState('combat-load');
+  assert.equal(loaded.deserialize(save), true);
+  assert.equal(loaded.combat.hostiles.length, 1, 'the hostile survives the load');
+  assert.equal(loaded.combat.hostiles[0]._mesh, undefined, 'a mesh in an old save is dropped on load');
+
+  const again = loaded.combat.spawn(1, 'pirate');
+  assert.notEqual(again[0].id, loaded.combat.hostiles[0].id, 'ids stay unique after a load');
+});
+
 test('save and load round-trips the full game state', () => {
   const state = bigHold(freshState());
   state.addXp(500);

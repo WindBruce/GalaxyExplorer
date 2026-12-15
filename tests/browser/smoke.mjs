@@ -39,8 +39,15 @@ const GL_ARGS = [
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const problems = [];
+const MAX_PROBLEMS = 20;
+let suppressed = 0;
 
+// A broken frame loop throws on every frame; keep the report readable.
 function record(kind, text) {
+  if (problems.length >= MAX_PROBLEMS) {
+    suppressed += 1;
+    return;
+  }
   problems.push('[' + kind + '] ' + text);
 }
 
@@ -186,11 +193,12 @@ try {
     throw new Error('pressing ' + key + ' never entered state "' + name + '"');
   }
 
-  async function waitForFrames(count) {
+  async function waitForFrames(count, timeout = STEP_TIMEOUT) {
     const from = (await status()).frame;
     await waitFor(
       (target) => window.galaxyExplorer.renderer.info.render.frame >= target,
       from + count,
+      timeout,
     );
   }
 
@@ -319,6 +327,23 @@ try {
   }
   await shot('01-space');
 
+  // ---- Save in combat, reload, continue -----------------------------------
+  // The renderer hangs a mesh on every hostile. A save taken in combat must
+  // not carry it: after loading, the game would throw on every frame.
+  await page.evaluate(() => window.galaxyExplorer.state.combat.spawn(1, 'pirate'));
+  await waitForFrames(2); // let the renderer attach the mesh before saving
+  await page.evaluate(() => window.galaxyExplorer.saveGame('autosave'));
+  await page.reload({ waitUntil: 'load' });
+  await page.waitForSelector('#main-menu:not(.hidden)', { timeout: STEP_TIMEOUT });
+  await page.locator('#btn-continue').click();
+  await waitFor(() => window.galaxyExplorer && window.galaxyExplorer.states.currentName === 'space');
+  await settle();
+  const hostiles = await page.evaluate(() => window.galaxyExplorer.state.combat.hostiles.length);
+  if (hostiles !== 1) problems.push('[combat save] expected 1 hostile after continuing, got ' + hostiles);
+  // A broken load throws inside the frame loop, so the frame counter stops.
+  await waitForFrames(3, 15000);
+  console.log('ok   combat save   (continued with ' + hostiles + ' hostile, loop still running)');
+
   // ---- Galactic map --------------------------------------------------------
   await pressUntil('KeyM', 'map');
   await page.waitForSelector('#map-ui:not(.hidden)', { timeout: STEP_TIMEOUT });
@@ -328,9 +353,9 @@ try {
   await pressUntil('KeyM', 'space');
 
   // ---- Surface -------------------------------------------------------------
-  // Probe, not a flight test: landing needs the ship piloted to a planet, and
-  // the default seed's home planet is not landable. Entering the state
-  // directly still builds the real TerrainScene, which is what this checks.
+  // Probe, not a flight test: landing needs the ship piloted to a planet,
+  // which is not scriptable here. Entering the state directly still builds
+  // the real TerrainScene, which is what this checks.
   const landed = await page.evaluate(() => {
     const g = window.galaxyExplorer;
     const planets = g.state.location.system.planets || [];
@@ -356,8 +381,9 @@ try {
 }
 
 if (problems.length) {
-  console.error('\nSmoke test FAILED with ' + problems.length + ' problem(s):');
+  console.error('\nSmoke test FAILED with ' + (problems.length + suppressed) + ' problem(s):');
   for (const line of problems) console.error('  ' + line);
+  if (suppressed) console.error('  ... and ' + suppressed + ' more');
   process.exit(1);
 }
 console.log('\nSmoke test passed.');

@@ -12,6 +12,24 @@ const FALLBACK = {
   pirate: { id: 'pirate', hp: 90, shield: 30, damage: 9, speed: 150, bounty: 900, color: '#ff6b6b', weaponRange: 700, approach: 260, fireInterval: 1.4, salvage: ['iron', 'nickel'], reputationHit: null },
 };
 
+/** A combat entity is only usable if it is an object that carries a position. */
+function isEntity(entity) {
+  return !!entity && typeof entity === 'object' && !!entity.position && typeof entity.position === 'object';
+}
+
+/**
+ * Copy an entity without the fields the renderer owns (anything prefixed with
+ * `_`, such as a hostile's mesh). Persisting one would write a whole Three.js
+ * object graph into the save and hand back a position-less stub on load.
+ */
+function persistent(entity) {
+  const out = {};
+  for (const [key, value] of Object.entries(entity)) {
+    if (!key.startsWith('_')) out[key] = value;
+  }
+  return out;
+}
+
 export class CombatSystem {
   constructor(state) {
     this.state = state;
@@ -197,11 +215,26 @@ export class CombatSystem {
   }
 
   serialize() {
-    return { hostiles: this.hostiles, wrecks: this.wrecks };
+    return {
+      hostiles: this.hostiles.map(persistent),
+      wrecks: this.wrecks.map(persistent),
+      nextId: this._idCounter,
+    };
   }
 
   deserialize(data) {
-    this.hostiles = data?.hostiles ?? [];
-    this.wrecks = data?.wrecks ?? [];
+    // Strip on load as well: a save written by an older build can still carry
+    // meshes, and an entry without a position would break the frame loop.
+    this.hostiles = (data?.hostiles ?? []).filter(isEntity).map(persistent);
+    this.wrecks = (data?.wrecks ?? []).filter(isEntity).map(persistent);
+    // Ids must stay unique after a load (wrecks are named after their
+    // hostile): take the saved counter, but never start below what the
+    // restored hostiles already use.
+    let nextId = Number.isInteger(data?.nextId) ? data.nextId : 0;
+    for (const hostile of this.hostiles) {
+      const n = Number(String(hostile.id).replace(/^h_/, ''));
+      if (Number.isInteger(n)) nextId = Math.max(nextId, n + 1);
+    }
+    this._idCounter = nextId;
   }
 }
