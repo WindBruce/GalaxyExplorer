@@ -82,6 +82,11 @@ export class ArchiveSystem {
     return this.entries.size;
   }
 
+  /** Forget every recorded entry: a new game starts with an empty archive. */
+  reset() {
+    this.entries.clear();
+  }
+
   serialize() {
     return [...this.entries.values()];
   }

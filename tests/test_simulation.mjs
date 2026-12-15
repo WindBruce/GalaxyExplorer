@@ -527,3 +527,42 @@ test('save system slots work with an in-memory storage shim', () => {
   assert.equal(other.location.systemId, state.location.systemId);
   delete globalThis.localStorage;
 });
+test('a new game starts from a clean slate', () => {
+  const state = freshState('reset-seed');
+  // Everything the game persists, minus the save timestamp.
+  const snapshot = () => JSON.stringify(state.serialize(), (key, value) => (key === 'savedAt' ? 0 : value));
+  const baseline = snapshot();
+
+  // Everything a previous run could leave behind.
+  const techId = Object.keys(data.technologies)[0];
+  const skillId = Object.keys(data.skills)[0];
+  const otherCiv = data.civilizations.templates.find((t) => t.id !== 'terranConcord').id;
+  state.addXp(500);
+  state.player.credits += 9000;
+  state.player.skillPoints += 5;
+  state.player.skills.push(skillId);
+  state.ship.modules.weapon = 'wpn_laser';
+  state.ship.applyDamage(40, 'test');
+  state.research.completed.push(techId);
+  state.techCapabilities.push('fastLearning');
+  state.flags.ruinsMapped = true;
+  state.equipment.scanner = 'scn_mk2';
+  state.stats.jumpsMade = 7;
+  state.stats.systemsVisited = 3;
+  state.resources.amounts.iron = 999;
+  state.clock.update(120);
+  state.archive.add('planet', 'dirty-planet', { name: 'Dirty', summary: 'left over' });
+  state.civs.discover(otherCiv, state.location.systemId);
+  state.civs.adjustReputation(otherCiv, 0.4);
+  state.archaeology.collect(data.artifacts.artifacts[0].id, state.location.systemId, 'dirty-site');
+  state.quests.start('q_firstSurvey');
+  state.events.triggered.push('dirty_event');
+  state.combat.spawn(2, 'pirate');
+
+  assert.notEqual(snapshot(), baseline, 'the previous run really changed the state');
+  assert.ok(state.quests.active.length > 0, 'the previous run has an active quest');
+  assert.ok(state.combat.hostiles.length > 0, 'the previous run has hostiles');
+
+  state.newGame('reset-seed', 'Test Commander');
+  assert.equal(snapshot(), baseline, 'a new game restores the fresh-game state');
+});

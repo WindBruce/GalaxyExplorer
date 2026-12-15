@@ -405,6 +405,46 @@ try {
     check('surface scene', await programs());
     await shot('03-surface');
   }
+
+  // ---- A new game starts from a clean slate --------------------------------
+  // The reset path has to work in the live page too: the level, credits,
+  // archive and hostiles of the previous run must not survive into it.
+  const progress = () => ({
+    level: window.galaxyExplorer.state.player.level,
+    xp: window.galaxyExplorer.state.player.xp,
+    credits: window.galaxyExplorer.state.player.credits,
+    skills: window.galaxyExplorer.state.player.skills.length,
+    archive: window.galaxyExplorer.state.archive.total,
+    hostiles: window.galaxyExplorer.state.combat.hostiles.length,
+  });
+  await page.evaluate(() => {
+    const g = window.galaxyExplorer;
+    g.newGame('smoke-fresh', 'Smoke');
+    if (g.ui.modals.isOpen()) g.ui.modals.close();
+  });
+  await settle();
+  await waitForFrames(2);
+  const fresh = await page.evaluate(progress);
+  await page.evaluate(() => {
+    const g = window.galaxyExplorer;
+    g.state.addXp(400);
+    g.state.player.credits += 5000;
+    g.state.player.skills.push('exp_core1');
+    g.state.archive.add('planet', 'smoke-dirty', { name: 'Dirty', summary: '' });
+    g.state.combat.spawn(1, 'pirate');
+    g.newGame('smoke-fresh', 'Smoke');
+    if (g.ui.modals.isOpen()) g.ui.modals.close();
+  });
+  await settle();
+  await waitForFrames(2);
+  const restarted = await page.evaluate(progress);
+  for (const key of Object.keys(fresh)) {
+    if (restarted[key] !== fresh[key]) {
+      problems.push('[new game] ' + key + ' carried over: ' + fresh[key] + ' -> ' + restarted[key]);
+    }
+  }
+  console.log('ok   new game   (level ' + fresh.level + ', ' + fresh.credits + ' credits, '
+    + fresh.archive + ' archive entries, ' + fresh.hostiles + ' hostiles)');
 } catch (err) {
   problems.push('[smoke] ' + String((err && err.stack) || err));
 } finally {

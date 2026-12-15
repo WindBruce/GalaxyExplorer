@@ -20,6 +20,64 @@ import { CombatSystem } from './CombatSystem.js';
 
 export const SAVE_VERSION = 3;
 
+/**
+ * Fresh-game defaults. The constructor and resetProgress() share them, so a
+ * new game can never drift away from a freshly constructed state.
+ */
+function defaultPlayer() {
+  return {
+    name: 'Commander',
+    level: 1,
+    xp: 0,
+    skillPoints: 2,
+    credits: 15000,
+    skills: [],
+    playtime: 0,
+  };
+}
+
+function defaultShip() {
+  return {
+    modules: { ...DEFAULT_LOADOUT },
+    hull: 150,
+    shield: 120,
+    fuel: 100,
+    maxHull: 150,
+    maxShield: 120,
+    maxFuel: 100,
+    cargoCapacity: 120,
+    destroyed: false,
+  };
+}
+
+function defaultResearch() {
+  return { points: 150, completed: [] };
+}
+
+function defaultStats() {
+  return {
+    systemsVisited: 0,
+    planetsLanded: 0,
+    ruinsFound: 0,
+    artifactsFound: 0,
+    artifactsAnalyzed: 0,
+    hostilesDestroyed: 0,
+    jumpsMade: 0,
+    distanceTravelledLy: 0,
+  };
+}
+
+function defaultLocation() {
+  return {
+    systemId: null,
+    system: null,
+    planetId: null,
+    mode: 'space', // 'space' | 'surface'
+    position: { x: 0, y: 0, z: 0 },
+    landingSite: null,
+  };
+}
+
 export class GameState {
   /**
    * @param {object} data data packs from DataLoader.loadAllData()
@@ -29,57 +87,25 @@ export class GameState {
     // The global event bus is shared by every system and the UI layer.
     this.bus = globalBus;
     this.clock = new GameClock();
+    // A new game restarts the timeline from here.
+    this._startStardate = this.clock.stardate;
     this.galaxy = null;
 
-    this.player = {
-      name: 'Commander',
-      level: 1,
-      xp: 0,
-      skillPoints: 2,
-      credits: 15000,
-      skills: [],
-      playtime: 0,
-    };
+    this.player = defaultPlayer();
 
-    this.ship = {
-      modules: { ...DEFAULT_LOADOUT },
-      hull: 150,
-      shield: 120,
-      fuel: 100,
-      maxHull: 150,
-      maxShield: 120,
-      maxFuel: 100,
-      cargoCapacity: 120,
-      destroyed: false,
-    };
+    this.ship = defaultShip();
     // Combat, surface hazards and narrative events all call
     // `state.ship.applyDamage(...)`; keep that working whichever system owns it.
     this.ship.applyDamage = (amount, type = 'kinetic') => this.shipSystem.applyDamage(amount, type);
     this.ship.repair = (amount) => this.shipSystem.repair(amount);
 
-    this.location = {
-      systemId: null,
-      system: null,
-      planetId: null,
-      mode: 'space', // 'space' | 'surface'
-      position: { x: 0, y: 0, z: 0 },
-      landingSite: null,
-    };
+    this.location = defaultLocation();
 
-    this.research = { points: 150, completed: [] };
+    this.research = defaultResearch();
     this.techCapabilities = [];
     this.flags = {};
     this.equipment = {};
-    this.stats = {
-      systemsVisited: 0,
-      planetsLanded: 0,
-      ruinsFound: 0,
-      artifactsFound: 0,
-      artifactsAnalyzed: 0,
-      hostilesDestroyed: 0,
-      jumpsMade: 0,
-      distanceTravelledLy: 0,
-    };
+    this.stats = defaultStats();
 
     // Subsystems (order matters: they reference each other through `state`).
     this.skills = new SkillSystem(this);
@@ -95,8 +121,41 @@ export class GameState {
     this.shipSystem = new ShipSystem(this);
   }
 
+  /**
+   * Put every persistent progression field back to its fresh-game value.
+   *
+   * A new game used to keep the previous run's level, credits, modules,
+   * research, archive, quests, statistics and hostiles. Everything is reset in
+   * place - the same player and ship objects - so the UI and the scene keep
+   * their references and no subsystem ends up wired to the event bus twice.
+   */
+  resetProgress() {
+    Object.assign(this.player, defaultPlayer());
+    Object.assign(this.ship, defaultShip());
+    this.research = defaultResearch();
+    this.techCapabilities = [];
+    this.flags = {};
+    this.equipment = {};
+    this.stats = defaultStats();
+    this.resources.amounts = {};
+    Object.assign(this.location, defaultLocation());
+    delete this.location.planet;
+    this.clock.deserialize({ stardate: this._startStardate, elapsed: 0 });
+    this.archive.reset();
+    this.archaeology.reset();
+    this.civs.reset();
+    this.quests.reset();
+    this.events.reset();
+    this.combat.reset();
+    this.shipSystem.recompute();
+    return this;
+  }
+
   /** Start a new game with the given galaxy seed. */
   newGame(seed = 'GalaxyExplorer', playerName = 'Commander') {
+    // A new game starts from a clean slate: the previous run's progression
+    // must not carry over into it.
+    this.resetProgress();
     this.galaxy = createGalaxy(seed, this.data.regions);
     this.civs.assignPresence(this.galaxy);
     this.player.name = playerName;

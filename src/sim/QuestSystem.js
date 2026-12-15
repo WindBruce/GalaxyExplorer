@@ -422,6 +422,14 @@ export class QuestSystem {
     }));
   }
 
+  /** Drop every quest - active, completed or failed - and every unlock. */
+  reset() {
+    this.active = [];
+    this.completed = [];
+    this.failed = [];
+    this.unlocked = [];
+  }
+
   serialize() {
     return {
       active: this.active,

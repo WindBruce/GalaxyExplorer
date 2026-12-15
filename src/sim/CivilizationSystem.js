@@ -42,6 +42,16 @@ export class CivilizationSystem {
     }
   }
 
+  /**
+   * Return every civilisation to its template state: the starting reputation,
+   * undiscovered, and with no knowledge of any system.
+   */
+  reset() {
+    this.instances.clear();
+    this._init();
+    this._lastPoliticsUpdate = 0;
+  }
+
   get(id) {
     return this.instances.get(id) ?? null;
   }

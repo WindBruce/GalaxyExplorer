@@ -214,6 +214,13 @@ export class CombatSystem {
     if (!this.hostiles.length) this.state.bus.emit('combat:ended', {});
   }
 
+  /** Remove every hostile and wreck, and restart the id counter. */
+  reset() {
+    this.hostiles = [];
+    this.wrecks = [];
+    this._idCounter = 0;
+  }
+
   serialize() {
     return {
       hostiles: this.hostiles.map(persistent),

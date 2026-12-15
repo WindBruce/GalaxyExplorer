@@ -279,6 +279,13 @@ export class ArchaeologySystem {
     if (techId === 'q_chrono') this.state.bus.emit('archaeology:capability', { capability: 'precisionDating' });
   }
 
+  /** Forget every collected artifact, every piece of evidence and every event. */
+  reset() {
+    this.instances = [];
+    this.eventEvidence = {};
+    this.revealedEvents = {};
+  }
+
   serialize() {
     return {
       instances: this.instances,

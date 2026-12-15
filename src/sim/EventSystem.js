@@ -171,6 +171,13 @@ export class EventSystem {
     this.current = null;
   }
 
+  /** Forget the pending event, the cooldown and everything triggered so far. */
+  reset() {
+    this.current = null;
+    this.cooldownUntil = 0;
+    this.triggered = [];
+  }
+
   serialize() {
     return { triggered: this.triggered.slice(-100), cooldownUntil: this.cooldownUntil };
   }
