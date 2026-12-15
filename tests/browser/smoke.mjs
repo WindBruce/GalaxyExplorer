@@ -350,6 +350,38 @@ try {
   await waitForFrames(2);
   check('galactic map', await programs());
   await shot('02-galactic-map');
+
+  // Click a star: the map must select the system under the pointer.
+  const star = await page.evaluate(() => {
+    const g = window.galaxyExplorer;
+    const scene = g.states.current.scene;
+    const camera = scene.camera;
+    camera.updateMatrixWorld();
+    const canvas = g.renderer.domElement;
+    const rect = canvas.getBoundingClientRect();
+    const v = camera.position.clone();
+    for (const s of scene.systemIndex) {
+      v.set(s.position.x, s.position.y * 0.55, s.position.z).project(camera);
+      if (v.z < -1 || v.z > 1 || Math.abs(v.x) < 0.2 || Math.abs(v.x) > 0.7) continue;
+      if (Math.abs(v.y) < 0.2 || Math.abs(v.y) > 0.7) continue;
+      const x = rect.left + (v.x * 0.5 + 0.5) * rect.width;
+      const y = rect.top + (-v.y * 0.5 + 0.5) * rect.height;
+      const el = document.elementFromPoint(x, y);
+      if (!el || el.id !== 'game-canvas') continue;
+      if (scene.pick(x, y, canvas)?.id !== s.id) continue;
+      return { id: s.id, name: s.name, x, y };
+    }
+    return null;
+  });
+  if (!star) {
+    problems.push('[galactic map] found no star to click');
+  } else {
+    await page.mouse.move(star.x, star.y);
+    await page.mouse.click(star.x, star.y);
+    await waitFor((id) => window.galaxyExplorer.states.current.selectedId === id, star.id, 10000);
+    console.log('ok   map click   (selected ' + star.name + ')');
+  }
+
   await pressUntil('KeyM', 'space');
 
   // ---- Surface -------------------------------------------------------------

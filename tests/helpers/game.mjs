@@ -23,8 +23,8 @@ export class FakeInput {
     this.buttons = new Set();
     this.mouseDX = 0;
     this.mouseDY = 0;
-    this.lastClientX = 0;
-    this.lastClientY = 0;
+    this.clientX = 0;
+    this.clientY = 0;
     this.pointerLocked = false;
   }
   isDown(code) { return this.down.has(code); }

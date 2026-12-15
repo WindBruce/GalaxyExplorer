@@ -77,10 +77,11 @@ export class MapState {
     // Click to select (ignore drags).
     this.clickGuard -= dt;
     if (game.input.justClicked(0) && this.clickGuard <= 0) {
-      const rect = game.renderer.domElement.getBoundingClientRect();
+      // Input tracks the pointer in clientX/clientY. Reading any other field
+      // picks whatever happens to sit at the centre of the canvas.
       const pick = this.scene.pick(
-        (game.input.lastClientX ?? rect.width / 2),
-        (game.input.lastClientY ?? rect.height / 2),
+        game.input.clientX,
+        game.input.clientY,
         game.renderer.domElement
       );
       if (pick) {

@@ -14,6 +14,8 @@ import { GameState } from '../src/sim/GameState.js';
 import { SpaceScene } from '../src/render/SpaceScene.js';
 import { TerrainScene } from '../src/render/TerrainScene.js';
 import { GalaxyMapScene } from '../src/render/GalaxyMapScene.js';
+import { Input } from '../src/render/Input.js';
+import { MapState } from '../src/states/MapState.js';
 import { FlightControls, CharacterControls } from '../src/render/FlightControls.js';
 import * as O from '../src/render/Objects.js';
 import { installDom } from './helpers/dom.mjs';
@@ -169,6 +171,68 @@ test('galactic map scene builds, selects and picks systems', async (t) => {
     globalThis.window = prevWindow;
   }
 });
+
+test('the map state selects the system under the pointer, not the one at the centre', async (t) => {
+  if (!dom) return t.skip('jsdom unavailable');
+  const state = await readyState();
+  const listeners = { addEventListener() {}, removeEventListener() {} };
+  const prevWindow = globalThis.window;
+  globalThis.window = listeners;
+  try {
+    const scene = new GalaxyMapScene(state);
+    scene.build();
+    for (let i = 0; i < 60; i++) scene.update(1 / 60);
+    scene.camera.updateMatrixWorld();
+
+    const canvas = {
+      addEventListener() {}, removeEventListener() {},
+      getBoundingClientRect: () => ({ left: 0, top: 0, width: 800, height: 600 }),
+    };
+    // A system that is on screen, away from the centre, and the one a pick at
+    // its position resolves to.
+    let target = null;
+    let point = null;
+    for (const s of scene.systemIndex) {
+      const ndc = new THREE.Vector3(s.position.x, s.position.y * 0.55, s.position.z).project(scene.camera);
+      if (ndc.z < -1 || ndc.z > 1 || Math.abs(ndc.x) < 0.2 || Math.abs(ndc.x) > 0.8) continue;
+      if (Math.abs(ndc.y) < 0.2 || Math.abs(ndc.y) > 0.8) continue;
+      const x = (ndc.x * 0.5 + 0.5) * 800;
+      const y = (-ndc.y * 0.5 + 0.5) * 600;
+      if (scene.pick(x, y, canvas)?.id !== s.id) continue;
+      target = s;
+      point = { x, y };
+      break;
+    }
+    assert.ok(target, 'found a system to click');
+    const centre = scene.pick(400, 300, canvas);
+    assert.ok(!centre || centre.id !== target.id, 'the target is not the system at the centre');
+
+    // The real Input, so a field the map state reads but Input does not have
+    // shows up here exactly as it would in the browser.
+    const input = new Input(canvas);
+    const selected = [];
+    const game = {
+      state,
+      input,
+      renderer: { domElement: canvas },
+      ui: { hideGalacticMap() {}, updateGalacticMapSelection: (id) => selected.push(id) },
+      states: { change() {} },
+      bus: { emit() {} },
+    };
+    const mapState = new MapState(game);
+    mapState.scene = scene;
+    input.clientX = point.x;
+    input.clientY = point.y;
+    input.clicked.add(0);
+    mapState.update(1 / 60);
+    assert.equal(mapState.selectedId, target.id, 'the click selects the system under the pointer');
+    assert.deepEqual(selected, [target.id], 'the overlay is told about the new selection');
+    scene.dispose();
+  } finally {
+    globalThis.window = prevWindow;
+  }
+});
+
 
 test('object factories produce tagged meshes', async (t) => {
   if (!dom) return t.skip('jsdom unavailable');
