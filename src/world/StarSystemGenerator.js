@@ -27,6 +27,13 @@ export function planetVisualRadius(radiusKm) {
 const MIN_ORBIT_SPACING = 1.35;
 
 /**
+ * Radius a station is drawn at. It mirrors `userData.radius` in makeStation
+ * (src/render/Objects.js); the world layer cannot import the render layer, so
+ * the figure is repeated here.
+ */
+export const STATION_RADIUS_UNITS = 16;
+
+/**
  * Smallest orbit (AU) that keeps a planet clear of its star's rendered
  * surface, with its own radius to spare. Orbits are rolled from 0.25 AU while
  * a yellow dwarf is drawn 0.62 AU in radius, so a close world would otherwise
@@ -34,6 +41,14 @@ const MIN_ORBIT_SPACING = 1.35;
  */
 export function minOrbitAu(star, radiusKm) {
   return (star.radiusUnits + planetVisualRadius(radiusKm) * 2) / SCALE.unitsPerAu;
+}
+
+/**
+ * Smallest orbit (AU) for a station: twice the station's radius between its
+ * hull and the star's rendered surface.
+ */
+export function minStationOrbitAu(star) {
+  return (star.radiusUnits + STATION_RADIUS_UNITS * 2) / SCALE.unitsPerAu;
 }
 
 /**
@@ -488,7 +503,8 @@ function generateStation(rng, system) {
     name: `${rng.chance(0.5) ? system.name + ' ' : ''}${kind}`,
     kind,
     derelict: isDerelict,
-    orbitAu: rng.float(0.4, 6),
+    // One draw, as before; the floor keeps the station out of the star.
+    orbitAu: Math.max(rng.float(0.4, 6), minStationOrbitAu(system.star)),
     owner: isDerelict ? null : rng.pick(['terranConcord', 'vherrathi', 'kelthari', 'ashenRemnant']),
     scanned: false,
     resources: rng.chance(0.6) ? [{ id: rng.pick(['iron', 'hydrogen', 'superconductor', 'quantumCrystal']), quantity: rng.int(30, 200) }] : [],

@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { loadAllData } from '../src/core/DataLoader.js';
 import { GameState } from '../src/sim/GameState.js';
 import { createGalaxy } from '../src/world/GalaxyGenerator.js';
-import { SCALE, planetVisualRadius } from '../src/world/StarSystemGenerator.js';
+import { SCALE, planetVisualRadius, STATION_RADIUS_UNITS } from '../src/world/StarSystemGenerator.js';
 import { saveSystem } from '../src/core/SaveSystem.js';
 
 const data = await loadAllData();
@@ -86,6 +86,24 @@ test('no planet orbits inside its star', () => {
     assert.equal(inside, 0, `${seed}: planets whose surface reaches into their star`);
   }
 });
+
+test('no station orbits inside its star', () => {
+  for (const seed of ['MilkyWay-4471', 'alpha']) {
+    const galaxy = createGalaxy(seed, data.regions);
+    let inside = 0;
+    let stations = 0;
+    for (const system of galaxy.allSystems()) {
+      for (const station of system.stations) {
+        stations += 1;
+        const hull = station.orbitAu * SCALE.unitsPerAu - STATION_RADIUS_UNITS;
+        if (hull < system.star.radiusUnits - 1e-9) inside += 1;
+      }
+    }
+    assert.ok(stations > 100, `${seed}: the galaxy has stations to check`);
+    assert.equal(inside, 0, `${seed}: stations whose hull reaches into their star`);
+  }
+});
+
 
 
 test('star systems produce varied gameplay (red dwarf vs blue giant vs black hole)', () => {
