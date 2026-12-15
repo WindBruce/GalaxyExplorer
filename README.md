@@ -12,6 +12,7 @@ vendored in `vendor/`.
 npm start      # http://localhost:8080
 npm test       # 75 headless tests
 npm run check  # syntax check every source file
+npm run test:browser  # real-browser smoke test (Chrome, Edge or Playwright's Chromium)
 ```
 
 Docs: [`docs/design.md`](docs/design.md) (the game) ·

@@ -13,3 +13,17 @@ jobs:
       - run: npm ci
       - run: npm run check
       - run: npm test
+  browser:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - run: npm ci
+      # A pinned Chromium build, so the shaders are checked against the same
+      # GL stack on every run instead of whatever Chrome the runner ships.
+      - run: npx playwright-core install --with-deps chromium
+      - run: npm run test:browser
+        env:
+          SMOKE_CHANNEL: chromium

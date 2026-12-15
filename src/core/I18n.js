@@ -21,9 +21,12 @@
  */
 import { bus } from './EventBus.js';
 
+// `contentPack` marks the locales that ship data/i18n/content/<id>.json. The
+// others take their content straight from the English data files, so the
+// loader must not ask for a pack that does not exist.
 export const LOCALES = [
-  { id: 'en', label: 'English', native: 'English' },
-  { id: 'zh', label: 'Chinese', native: '简体中文' },
+  { id: 'en', label: 'English', native: 'English', contentPack: false },
+  { id: 'zh', label: 'Chinese', native: '简体中文', contentPack: true },
 ];
 
 const STORAGE_KEY = 'galaxyexplorer.locale';

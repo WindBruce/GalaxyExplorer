@@ -10,6 +10,8 @@
  * to reading from disk, so the exact same data is exercised everywhere. The
  * Node-only modules are imported dynamically so this file stays browser-safe.
  */
+import { LOCALES } from './I18n.js';
+
 const isNode = typeof process !== 'undefined' && !!process.versions?.node;
 
 let fs = null;
@@ -89,21 +91,19 @@ export async function loadAllData() {
  * Returns `{ en: {...}, zh: {...} }`, ready for `i18n.load()`.
  *
  * English has no separate content pack: the data files themselves are the
- * English source, and `i18n.content()` falls back to them.
+ * English source, and `i18n.content()` falls back to them. Only the locales
+ * flagged `contentPack` in LOCALES are asked for one, because requesting a
+ * pack that does not exist logs a 404 in every player's console.
  */
 export async function loadI18nPacks() {
-  const locales = ['en', 'zh'];
   const packs = {};
-  await Promise.all(locales.map(async (loc) => {
-    const ui = await loadData(`i18n/${loc}`);
+  await Promise.all(LOCALES.map(async (loc) => {
+    const ui = await loadData(`i18n/${loc.id}`);
     const merged = { ...ui };
-    try {
-      const content = await loadData(`i18n/content/${loc}`);
-      Object.assign(merged, content);
-    } catch {
-      /* no content pack for this locale: data files stay the source */
+    if (loc.contentPack) {
+      Object.assign(merged, await loadData(`i18n/content/${loc.id}`));
     }
-    packs[loc] = merged;
+    packs[loc.id] = merged;
   }));
   return packs;
 }

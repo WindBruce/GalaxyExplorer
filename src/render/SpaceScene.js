@@ -13,6 +13,10 @@ import {
   planetVisualRadius,
 } from './Objects.js';
 
+// Scratch vector for the per-frame light direction; copied into the uniforms
+// before the next planet reuses it.
+const toStar = new THREE.Vector3();
+
 export class SpaceScene {
   /** @param {import('../sim/GameState.js').GameState} state */
   constructor(state) {
@@ -196,12 +200,15 @@ export class SpaceScene {
         Math.sin(angle) * u.orbitAu * SCALE.unitsPerAu
       );
       obj.rotation.y += dt * u.spin;
+      // The star sits at the scene origin; the shaders take a world-space
+      // direction and bring it into view space themselves.
+      obj.getWorldPosition(toStar).multiplyScalar(-1).normalize();
       if (u.surface) {
         u.surface.material.uniforms.uTime.value = t;
-        u.surface.material.uniforms.uLightDir.value.copy(obj.worldToLocal(new THREE.Vector3(0, 0, 0))).normalize();
+        u.surface.material.uniforms.uLightDir.value.copy(toStar);
       }
       if (u.atmo) {
-        u.atmo.material.uniforms.uLightDir.value.copy(obj.worldToLocal(new THREE.Vector3(0, 0, 0))).normalize();
+        u.atmo.material.uniforms.uLightDir.value.copy(toStar);
       }
       for (const child of obj.children) {
         const cu = child.userData;

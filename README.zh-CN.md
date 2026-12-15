@@ -11,6 +11,7 @@
 npm start      # http://localhost:8080
 npm test       # 75 个无头测试
 npm run check  # 对每个源文件做语法检查
+npm run test:browser  # 真实浏览器冒烟测试（Chrome、Edge 或 Playwright 的 Chromium）
 ```
 
 文档：[`docs/design.md`](docs/design.md)（游戏设计）·

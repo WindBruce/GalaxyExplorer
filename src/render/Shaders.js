@@ -120,13 +120,16 @@ void main() {
 /** Planet surface shader: type-driven palette, fbm continents, ice caps, clouds, city lights. */
 export const PLANET_VERT = /* glsl */ `
 varying vec3 vNormal;
-varying vec3 vPos;
+varying vec3 vPos;      // object space: surface noise must not swim as the planet spins
+varying vec3 vViewPos;  // view space: lighting and the direction to the camera
 varying vec2 vUv;
 void main() {
   vNormal = normalize(normalMatrix * normal);
   vPos = position;
+  vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+  vViewPos = mvPosition.xyz;
   vUv = uv;
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  gl_Position = projectionMatrix * mvPosition;
 }
 `;
 
@@ -134,9 +137,10 @@ export const PLANET_FRAG = /* glsl */ `
 precision highp float;
 varying vec3 vNormal;
 varying vec3 vPos;
+varying vec3 vViewPos;
 varying vec2 vUv;
 
-uniform vec3 uLightDir;      // direction TO the star (view space)
+uniform vec3 uLightDir;      // direction TO the star (world space)
 uniform vec3 uLightColor;
 uniform vec3 uOcean;
 uniform vec3 uShallow;
@@ -174,7 +178,7 @@ void main() {
   if (uTypeMix < 0.5) {
     // Earthlike.
     col = mix(uShallow, uOcean, smoothstep(uWaterLevel - 0.12, uWaterLevel, h));
-    float grass = mix(uLand, uHigh, smoothstep(0.15, 0.55, h));
+    vec3 grass = mix(uLand, uHigh, smoothstep(0.15, 0.55, h));
     col = mix(col, grass, oceanMask);
     col = mix(col, uSand, smoothstep(0.02, 0.10, h) * (1.0 - oceanMask) * smoothstep(0.25, 0.05, h));
     col = mix(col, uHigh, mountains);
@@ -218,17 +222,19 @@ void main() {
   }
 
   // Lighting: Lambert + wrap term so the terminator is soft and cinematic.
+  // vNormal and vViewPos are in view space, so bring the star direction there too.
   vec3 n = normalize(vNormal);
-  float ndl = dot(n, normalize(uLightDir));
+  vec3 lightDir = normalize((viewMatrix * vec4(uLightDir, 0.0)).xyz);
+  vec3 viewDir = normalize(-vViewPos);
+  float ndl = dot(n, lightDir);
   float wrap = clamp((ndl + 0.25) / 1.25, 0.0, 1.0);
   float diffuse = pow(wrap, 0.85);
   float ambient = 0.045 + 0.02 * (1.0 - lat);
 
   // Specular on water.
-  vec3 viewDir = normalize(-vPos);
   float spec = 0.0;
   if (uTypeMix < 0.5) {
-    vec3 h = normalize(normalize(uLightDir) + viewDir);
+    vec3 h = normalize(lightDir + viewDir);
     spec = pow(max(dot(n, h), 0.0), 42.0) * (1.0 - oceanMask) * 0.5;
   }
 
@@ -258,15 +264,15 @@ export const ATMO_VERT = PLANET_VERT;
 export const ATMO_FRAG = /* glsl */ `
 precision highp float;
 varying vec3 vNormal;
-varying vec3 vPos;
-uniform vec3 uLightDir;
+varying vec3 vViewPos;
+uniform vec3 uLightDir;      // direction TO the star (world space)
 uniform vec3 uColor;
 uniform float uIntensity;
 void main() {
   vec3 n = normalize(vNormal);
-  vec3 viewDir = normalize(-vPos);
+  vec3 viewDir = normalize(-vViewPos);
   float rim = pow(1.0 - max(dot(n, viewDir), 0.0), 2.4);
-  float ndl = clamp(dot(n, normalize(uLightDir)) * 0.5 + 0.5, 0.0, 1.0);
+  float ndl = clamp(dot(n, normalize((viewMatrix * vec4(uLightDir, 0.0)).xyz)) * 0.5 + 0.5, 0.0, 1.0);
   float lit = pow(ndl, 1.4);
   gl_FragColor = vec4(uColor, 1.0) * rim * lit * uIntensity;
 }

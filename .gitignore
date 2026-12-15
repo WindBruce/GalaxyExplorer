@@ -10,3 +10,6 @@ npm-debug.log*
 
 # Local saves exported from the browser (never commit a player's save)
 *.save.json
+
+# Screenshots written by the real-browser smoke test
+tests/browser/artifacts/
