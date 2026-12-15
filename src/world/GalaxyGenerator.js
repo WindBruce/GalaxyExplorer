@@ -11,7 +11,7 @@
  * count - see docs/ARCHITECTURE.md.
  */
 import { Rng, hashString } from '../core/Random.js';
-import { generateSystem, STAR_CLASS_WEIGHTS, clearStarOrbits } from './StarSystemGenerator.js';
+import { generateSystem, STAR_CLASS_WEIGHTS, clearStarOrbits, summarizeSystem } from './StarSystemGenerator.js';
 import { starName } from './NameGen.js';
 
 const LY_PER_KPC = 3261.56;
@@ -174,7 +174,9 @@ export class Galaxy {
           habitable.ruinSiteIds.push(ruin.id);
         }
       }
-      home.summary = 'Yellow Dwarf | 4 planets | biosignatures | station | 1 ruin';
+      // Derived like every other system's summary, so it matches the system
+      // that exists and follows the active language.
+      home.summary = summarizeSystem(home);
       this.homeSystemId = home.id;
     }
 
@@ -188,7 +190,7 @@ export class Galaxy {
         anchor.star.classLabel = 'Black Hole System';
         anchor.star.color = '#1a1a2e';
         anchor.star.radiusUnits = 22;
-      clearStarOrbits(anchor.planets, anchor.star);
+        clearStarOrbits(anchor.planets, anchor.star);
         anchor.star.luminosity = 0;
         anchor.star.mass = 26;
         anchor.danger = 1;

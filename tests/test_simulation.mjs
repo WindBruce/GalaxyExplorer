@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { loadAllData } from '../src/core/DataLoader.js';
 import { GameState } from '../src/sim/GameState.js';
 import { createGalaxy } from '../src/world/GalaxyGenerator.js';
-import { SCALE, planetVisualRadius, STATION_RADIUS_UNITS } from '../src/world/StarSystemGenerator.js';
+import { SCALE, planetVisualRadius, summarizeSystem, STATION_RADIUS_UNITS } from '../src/world/StarSystemGenerator.js';
 import { saveSystem } from '../src/core/SaveSystem.js';
 
 const data = await loadAllData();
@@ -69,6 +69,14 @@ test('the home world is landable, holds the starter ruin and orbits outside its 
     assert.ok(planet.orbitAu >= clearance - 1e-9, `${seed}: the home world orbits outside its star`);
   }
 });
+
+test('the home summary describes the home system that exists', () => {
+  for (const seed of ['MilkyWay-4471', 'alpha', 'beta']) {
+    const home = createGalaxy(seed, data.regions).home;
+    assert.equal(home.summary, summarizeSystem(home), `${seed}: the summary is derived from the system, not hard-coded`);
+  }
+});
+
 
 test('no planet orbits inside its star', () => {
   for (const seed of ['MilkyWay-4471', 'alpha']) {
