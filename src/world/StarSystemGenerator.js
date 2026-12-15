@@ -23,6 +23,34 @@ export function planetVisualRadius(radiusKm) {
   return Math.max(2.2, radiusKm / SCALE.kmPerUnit);
 }
 
+/** Closest two neighbouring orbits are ever rolled (the generator's spacing). */
+const MIN_ORBIT_SPACING = 1.35;
+
+/**
+ * Smallest orbit (AU) that keeps a planet clear of its star's rendered
+ * surface, with its own radius to spare. Orbits are rolled from 0.25 AU while
+ * a yellow dwarf is drawn 0.62 AU in radius, so a close world would otherwise
+ * sit inside its star.
+ */
+export function minOrbitAu(star, radiusKm) {
+  return (star.radiusUnits + planetVisualRadius(radiusKm) * 2) / SCALE.unitsPerAu;
+}
+
+/**
+ * Push planets outward until each clears the star and keeps the minimum
+ * spacing from the one before it. For systems whose star is resized after
+ * generation (the hand-placed ones).
+ */
+export function clearStarOrbits(planets, star) {
+  let floorAu = 0;
+  for (const planet of planets) {
+    const minAu = Math.max(minOrbitAu(star, planet.radiusKm), floorAu);
+    if (planet.orbitAu < minAu) planet.orbitAu = minAu;
+    floorAu = planet.orbitAu * MIN_ORBIT_SPACING;
+  }
+  return planets;
+}
+
 /** Stellar classes and the gameplay each one implies. */
 export const STAR_CLASSES = {
   redDwarf: {
@@ -224,7 +252,9 @@ export function generateSystem(seed, opts = {}) {
   for (let i = 0; i < planetCount; i++) {
     const planet = generatePlanet(rng, star, starClass, regionId, seed, i, au);
     planets.push(planet);
-    au *= rng.float(1.35, 2.1);
+    // One draw per planet, as before; the floor keeps the spacing when the
+    // planet was pushed out of the star.
+    au = Math.max(au * rng.float(1.35, 2.1), planet.orbitAu * MIN_ORBIT_SPACING);
     if (au > 60) break;
   }
 
@@ -314,6 +344,9 @@ function generatePlanet(rng, star, starClass, regionId, systemSeed, index, au) {
   const seed = (systemSeed ^ Math.imul(index + 1, 0x9e3779b1)) >>> 0;
   const prng = new Rng(seed);
   const radiusKm = prng.float(1800, 14000) * (prng.chance(0.12) ? 4 : 1); // occasional super-earth
+  // Never inside the star's rendered surface. Clamped before the type and the
+  // temperature are derived, so they match the orbit the planet ends up with.
+  au = Math.max(au, minOrbitAu(star, radiusKm));
   const isGasGiant = au > (star.classId === 'blueGiant' ? 8 : 4) && prng.chance(0.45);
 
   // Equilibrium temperature from stellar luminosity and distance.

@@ -70,6 +70,24 @@ test('the home world is landable, holds the starter ruin and orbits outside its 
   }
 });
 
+test('no planet orbits inside its star', () => {
+  for (const seed of ['MilkyWay-4471', 'alpha']) {
+    const galaxy = createGalaxy(seed, data.regions);
+    let inside = 0;
+    let planets = 0;
+    for (const system of galaxy.allSystems()) {
+      for (const planet of system.planets) {
+        planets += 1;
+        const surface = planet.orbitAu * SCALE.unitsPerAu - planetVisualRadius(planet.radiusKm);
+        if (surface < system.star.radiusUnits - 1e-9) inside += 1;
+      }
+    }
+    assert.ok(planets > 1000, `${seed}: the galaxy has planets to check`);
+    assert.equal(inside, 0, `${seed}: planets whose surface reaches into their star`);
+  }
+});
+
+
 test('star systems produce varied gameplay (red dwarf vs blue giant vs black hole)', () => {
   const g = createGalaxy('alpha', data.regions);
   const classes = new Set(g.allSystems().map((s) => s.star.classId));
