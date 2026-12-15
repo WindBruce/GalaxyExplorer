@@ -566,3 +566,15 @@ test('a new game starts from a clean slate', () => {
   state.newGame('reset-seed', 'Test Commander');
   assert.equal(snapshot(), baseline, 'a new game restores the fresh-game state');
 });
+test('a new game starts at level one with the opening credits', () => {
+  const state = freshState('opening-seed');
+  assert.equal(state.player.level, 1, 'the opening does not level the player up');
+  assert.equal(state.player.xp, 0, 'no experience is awarded for the starting civilisation');
+  assert.equal(state.player.credits, 15000, 'the player starts with the opening credits');
+  assert.equal(state.player.skillPoints, 2, 'the player starts with the opening skill points');
+  // The civilisation whose space the game starts in is still known.
+  const home = state.civs.get('terranConcord');
+  assert.equal(home.met, true, 'the player has met their own civilisation');
+  assert.equal(home.discovered, true, 'their own civilisation is on record');
+  assert.ok(state.archive.has('civilization', 'terranConcord'), 'the archive records it');
+});

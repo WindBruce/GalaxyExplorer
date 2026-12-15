@@ -183,8 +183,11 @@ export class GameState {
       summary: `${home.star.classLabel} (${home.star.spectral}), ${home.star.temp}K, ${home.star.mass.toFixed(2)} solar masses.`,
       meta: { classId: home.star.classId, systemId: home.id },
     });
-    this.civs.meet('terranConcord');
-    this.civs.discover('terranConcord', home.id);
+    // The player starts in Concord space and already knows them: meeting
+    // the people whose system you live in is not a discovery, so it must not
+    // pay out experience or a free level.
+    this.civs.meet('terranConcord', { reward: false });
+    this.civs.discover('terranConcord', home.id, { reward: false });
 
     this.shipSystem.recompute();
     this.ship.hull = this.ship.maxHull;

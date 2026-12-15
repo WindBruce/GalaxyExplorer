@@ -64,8 +64,14 @@ export class CivilizationSystem {
     return this.all().filter((c) => c.discovered);
   }
 
-  /** Mark a civilisation as discovered (archive + first contact). */
-  discover(id, systemId = null) {
+  /**
+   * Mark a civilisation as discovered (archive + first contact).
+   *
+   * `reward` pays the first-contact experience. A civilisation the player
+   * already knew - the one whose space the game starts in - is recorded
+   * without it, so a new game begins at level one.
+   */
+  discover(id, systemId = null, { reward = true } = {}) {
     const civ = this.get(id);
     if (!civ) return { isNew: false };
     const isNew = !civ.discovered;
@@ -89,17 +95,17 @@ export class CivilizationSystem {
         meta: { civ: civ.id },
       });
       this.state.bus.emit('civ:discovered', { id: civ.id, name: civ.name });
-      this.state.addXp(250);
+      if (reward) this.state.addXp(250);
     }
     return { isNew, civ };
   }
 
   /** Player meets the civilisation in person (station dialogue etc). */
-  meet(id) {
+  meet(id, options = {}) {
     const civ = this.get(id);
     if (!civ) return null;
     civ.met = true;
-    return this.discover(id).civ;
+    return this.discover(id, null, options).civ;
   }
 
   adjustReputation(id, delta) {
