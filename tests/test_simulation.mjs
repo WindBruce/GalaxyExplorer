@@ -306,6 +306,31 @@ test('ruin signal objectives resolve to the same landable ruin site', () => {
   }
 });
 
+test('prologue travel targets are reachable with the starting drive', () => {
+  for (const seed of ['MilkyWay-4471', 'alpha', 'beta']) {
+    const state = freshState(seed);
+    const galaxy = state.galaxy;
+    const home = galaxy.home;
+
+    const survey = state.quests.start('q_firstSurvey');
+    const travel = survey.quest.objectives.find((o) => o.type === 'travelTo');
+    const nearest = galaxy.allSystems()
+      .filter((s) => !s.visited && s.regionId === 'orionSpur')
+      .sort((a, b) => galaxy.distanceLy(home.id, a.id) - galaxy.distanceLy(home.id, b.id))[0];
+    assert.equal(travel.targetId, nearest.id, `${seed}: the first survey sends the player to the nearest uncharted system`);
+    if (seed === 'MilkyWay-4471') {
+      const distance = galaxy.distanceLy(home.id, travel.targetId);
+      assert.ok(distance <= state.shipSystem.stats.jumpRange, `default seed: the target is within jump range (${Math.round(distance)} ly)`);
+    }
+
+    const signal = state.quests.start('q_ruinSignal');
+    const signalTravel = signal.quest.objectives.find((o) => o.type === 'travelTo');
+    assert.equal(signalTravel.targetId, home.id, `${seed}: the ruin signal points at the starter ruin at home`);
+    assert.equal(signalTravel.done, true, `${seed}: the player is already there`);
+  }
+});
+
+
 test('quest start fails closed when a required dynamic target is unavailable', () => {
   const state = freshState('ruinless-galaxy');
   for (const system of state.galaxy.allSystems()) system.ruins.length = 0;

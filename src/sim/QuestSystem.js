@@ -3,8 +3,6 @@
  * resolved against the live galaxy, so objectives always point at real
  * systems, planets, ruins and civilisations.
  */
-import { Rng, hashString } from '../core/Random.js';
-
 export class QuestSystem {
   constructor(state) {
     this.state = state;
@@ -94,6 +92,10 @@ export class QuestSystem {
     };
     this.active.push(quest);
     this.state.bus.emit('quest:started', { id: questId, title: tpl.title, objectives });
+    // Already there: a travel objective whose target is the current system is done.
+    for (const o of objectives) {
+      if (o.type === 'travelTo' && o.targetId === this.state.location.systemId) this._advance(quest, o);
+    }
     this.state.addXp(50);
     return { ok: true, quest };
   }
@@ -116,21 +118,29 @@ export class QuestSystem {
   _resolveObjective(questId, o, index, resolution = { targetGroups: {} }) {
     const galaxy = this.state.galaxy;
     const obj = { ...o, index, progress: 0, required: o.count ?? 1, done: false, targetId: null, targetName: null };
-    const rng = new Rng((galaxy.seed ^ hashString(questId + o.type + index)) >>> 0);
     const targetGroup = o.targetGroup
       ? (resolution.targetGroups[o.targetGroup] ??= {})
       : null;
 
     switch (o.type) {
       case 'travelTo': {
-        const candidates = galaxy.findSystems((s) => {
-          if (s.visited) return false;
+        const qualifies = (s) => {
           if (o.region && s.regionId !== o.region) return false;
           if (o.hasRuin && !s.ruins.length) return false;
           if (o.hasLandableRuin && !s.ruins.some((ruin) => this._landablePlanetForRuin(s, ruin))) return false;
           return true;
-        }, 12);
-        const pick = candidates.length ? rng.pick(candidates) : null;
+        };
+        // The nearest candidate, so a contract is not handed out for a system
+        // the player cannot reach yet: picking from the first systems in
+        // generation order sent the prologue's targets to the galactic core.
+        const fromId = this.state.location.systemId;
+        const nearest = (systems) => systems.reduce((best, s) => (
+          !best || galaxy.distanceLy(fromId, s.id) < galaxy.distanceLy(fromId, best.id) ? s : best
+        ), null);
+        // `preferHome` is for the prologue's first archaeology contract: its
+        // ruin is the starter ruin the player already has at home.
+        const home = o.preferHome && galaxy.home && qualifies(galaxy.home) ? galaxy.home : null;
+        const pick = home ?? nearest(galaxy.allSystems().filter((s) => !s.visited && qualifies(s)));
         if (pick) {
           obj.targetId = pick.id;
           obj.targetName = pick.name;
