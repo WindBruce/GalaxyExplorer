@@ -208,6 +208,31 @@ try {
     await page.screenshot({ path: path.join(ARTIFACTS, name + '.png') });
   }
 
+  /** A star of the current map that is on screen and can be clicked. */
+  async function findStarOnScreen() {
+    return page.evaluate(() => {
+      const g = window.galaxyExplorer;
+      const scene = g.states.current.scene;
+      const camera = scene.camera;
+      camera.updateMatrixWorld();
+      const canvas = g.renderer.domElement;
+      const rect = canvas.getBoundingClientRect();
+      const v = camera.position.clone();
+      for (const s of scene.systemIndex) {
+        v.set(s.position.x, s.position.y * 0.55, s.position.z).project(camera);
+        if (v.z < -1 || v.z > 1 || Math.abs(v.x) < 0.2 || Math.abs(v.x) > 0.7) continue;
+        if (Math.abs(v.y) < 0.2 || Math.abs(v.y) > 0.7) continue;
+        const x = rect.left + (v.x * 0.5 + 0.5) * rect.width;
+        const y = rect.top + (-v.y * 0.5 + 0.5) * rect.height;
+        const el = document.elementFromPoint(x, y);
+        if (!el || el.id !== 'game-canvas') continue;
+        if (scene.pick(x, y, canvas)?.id !== s.id) continue;
+        return { id: s.id, name: s.name, x, y };
+      }
+      return null;
+    });
+  }
+
   // Every shader program the renderer has built, with the compile log of any
   // that failed. An empty list means nothing has been drawn yet.
   function programs() {
@@ -352,27 +377,7 @@ try {
   await shot('02-galactic-map');
 
   // Click a star: the map must select the system under the pointer.
-  const star = await page.evaluate(() => {
-    const g = window.galaxyExplorer;
-    const scene = g.states.current.scene;
-    const camera = scene.camera;
-    camera.updateMatrixWorld();
-    const canvas = g.renderer.domElement;
-    const rect = canvas.getBoundingClientRect();
-    const v = camera.position.clone();
-    for (const s of scene.systemIndex) {
-      v.set(s.position.x, s.position.y * 0.55, s.position.z).project(camera);
-      if (v.z < -1 || v.z > 1 || Math.abs(v.x) < 0.2 || Math.abs(v.x) > 0.7) continue;
-      if (Math.abs(v.y) < 0.2 || Math.abs(v.y) > 0.7) continue;
-      const x = rect.left + (v.x * 0.5 + 0.5) * rect.width;
-      const y = rect.top + (-v.y * 0.5 + 0.5) * rect.height;
-      const el = document.elementFromPoint(x, y);
-      if (!el || el.id !== 'game-canvas') continue;
-      if (scene.pick(x, y, canvas)?.id !== s.id) continue;
-      return { id: s.id, name: s.name, x, y };
-    }
-    return null;
-  });
+  const star = await findStarOnScreen();
   if (!star) {
     problems.push('[galactic map] found no star to click');
   } else {
@@ -445,6 +450,41 @@ try {
   }
   console.log('ok   new game   (level ' + fresh.level + ', ' + fresh.credits + ' credits, '
     + fresh.archive + ' archive entries, ' + fresh.hostiles + ' hostiles)');
+
+  // ---- The map shows the galaxy of the current game ------------------------
+  // The point cloud is a snapshot of one galaxy: after a new game it has to
+  // show the new one, not the galaxy the player just left.
+  await page.evaluate(() => window.galaxyExplorer.states.change('map'));
+  await waitFor(() => window.galaxyExplorer.states.currentName === 'map');
+  await settle();
+  await waitForFrames(2);
+  const map = await page.evaluate(() => {
+    const g = window.galaxyExplorer;
+    const scene = g.states.current.scene;
+    return {
+      sameGalaxy: scene.galaxy === g.state.galaxy,
+      hasHome: scene.systemIndex.some((s) => s.id === g.state.galaxy.home.id),
+      points: scene.systemIndex.length,
+      systems: g.state.galaxy.allSystems().length,
+    };
+  });
+  if (!map.sameGalaxy) problems.push('[galactic map] the map still shows the previous galaxy');
+  if (!map.hasHome) problems.push('[galactic map] the new home system is missing from the map');
+  if (map.points !== map.systems) {
+    problems.push('[galactic map] the map holds ' + map.points + ' points for ' + map.systems + ' systems');
+  }
+  const rebuiltStar = await findStarOnScreen();
+  if (!rebuiltStar) {
+    problems.push('[galactic map] found no star to click on the rebuilt map');
+  } else {
+    await page.mouse.move(rebuiltStar.x, rebuiltStar.y);
+    await page.mouse.click(rebuiltStar.x, rebuiltStar.y);
+    await waitFor((id) => window.galaxyExplorer.states.current.selectedId === id, rebuiltStar.id, 10000);
+  }
+  console.log('ok   map rebuild   (' + map.points + ' points, home present: ' + map.hasHome
+    + ', click selected ' + (rebuiltStar ? rebuiltStar.name : 'nothing') + ')');
+  await page.evaluate(() => window.galaxyExplorer.states.change('space'));
+  await waitFor(() => window.galaxyExplorer.states.currentName === 'space');
 } catch (err) {
   problems.push('[smoke] ' + String((err && err.stack) || err));
 } finally {

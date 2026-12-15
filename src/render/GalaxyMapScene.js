@@ -74,6 +74,9 @@ export class GalaxyMapScene {
   /** Build the point cloud from the galaxy. */
   build() {
     const galaxy = this.state.galaxy;
+    // Remember which galaxy this snapshot belongs to: a new game or a loaded
+    // save replaces the galaxy, and the map has to be built again.
+    this.galaxy = galaxy;
     const systems = galaxy.allSystems();
     const count = systems.length;
     const positions = new Float32Array(count * 3);

@@ -17,6 +17,14 @@ export class MapState {
 
   enter() {
     const game = this.game;
+    // The point cloud is a snapshot of one galaxy. A new game or a loaded
+    // save replaces the galaxy, so the scene has to be built again instead
+    // of showing the galaxy the player just left.
+    if (this.scene && this.scene.galaxy !== game.state.galaxy) {
+      game.scene.remove(this.scene.root);
+      this.scene.dispose();
+      this.scene = null;
+    }
     if (!this.scene) {
       this.scene = new GalaxyMapScene(game.state);
       this.scene.build();
@@ -34,7 +42,7 @@ export class MapState {
   }
 
   exit() {
-    this.game.scene.remove(this.scene.root);
+    if (this.scene) this.game.scene.remove(this.scene.root);
     this.game.ui.hideGalacticMap();
     this.game.ui.hud.show();
   }

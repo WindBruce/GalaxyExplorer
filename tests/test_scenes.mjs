@@ -233,6 +233,58 @@ test('the map state selects the system under the pointer, not the one at the cen
   }
 });
 
+test('the galactic map is rebuilt when the galaxy changes', async (t) => {
+  if (!dom) return t.skip('jsdom unavailable');
+  const state = await readyState('map-galaxy');
+  const listeners = { addEventListener() {}, removeEventListener() {} };
+  const prevWindow = globalThis.window;
+  globalThis.window = listeners;
+  try {
+    const canvas = {
+      addEventListener() {}, removeEventListener() {},
+      getBoundingClientRect: () => ({ left: 0, top: 0, width: 800, height: 600 }),
+    };
+    const game = {
+      state,
+      scene: new THREE.Scene(),
+      input: new Input(canvas),
+      renderer: { domElement: canvas },
+      ui: {
+        showGalacticMap() {}, hideGalacticMap() {},
+        hud: { hide() {}, show() {} },
+        updateGalacticMapSelection() {},
+      },
+      states: { change() {} },
+      bus: { emit() {} },
+    };
+    const mapState = new MapState(game);
+    mapState.enter();
+    const firstGalaxy = state.galaxy;
+    // Identity checks only: comparing two galaxies with assert.equal would
+    // try to format the whole galaxy and exhaust the heap.
+    assert.ok(mapState.scene.galaxy === firstGalaxy, 'the map is built from the current galaxy');
+    assert.ok(mapState.scene.systemIndex.includes(firstGalaxy.home), 'the map holds the current systems');
+
+    // A new game replaces the galaxy. The point cloud is a snapshot of one
+    // galaxy, so the map has to be built again.
+    state.newGame('map-galaxy-two', 'Map Tester');
+    mapState.enter();
+    assert.ok(mapState.scene.galaxy === state.galaxy, 'the map was rebuilt for the new galaxy');
+    assert.ok(mapState.scene.systemIndex.includes(state.galaxy.home), 'the map holds the new systems');
+    assert.ok(!mapState.scene.systemIndex.includes(firstGalaxy.home), 'the old galaxy is gone');
+
+    // Loading a save replaces the galaxy as well.
+    const saved = state.serialize();
+    state.deserialize(saved);
+    mapState.enter();
+    assert.ok(mapState.scene.galaxy === state.galaxy, 'the map follows a loaded save');
+    assert.ok(mapState.scene.systemIndex.includes(state.galaxy.home), 'the map holds the loaded systems');
+    mapState.exit();
+  } finally {
+    globalThis.window = prevWindow;
+  }
+});
+
 
 test('object factories produce tagged meshes', async (t) => {
   if (!dom) return t.skip('jsdom unavailable');
