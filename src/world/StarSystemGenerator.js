@@ -18,6 +18,11 @@ export const SCALE = {
   unitsPerKpc: 1, // galactic map uses kiloparsecs directly
 };
 
+/** Visual radius of a planet from its real radius (exaggerated for play). */
+export function planetVisualRadius(radiusKm) {
+  return Math.max(2.2, radiusKm / SCALE.kmPerUnit);
+}
+
 /** Stellar classes and the gameplay each one implies. */
 export const STAR_CLASSES = {
   redDwarf: {

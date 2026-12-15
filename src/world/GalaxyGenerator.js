@@ -11,7 +11,7 @@
  * count - see docs/ARCHITECTURE.md.
  */
 import { Rng, hashString } from '../core/Random.js';
-import { generateSystem, STAR_CLASS_WEIGHTS } from './StarSystemGenerator.js';
+import { generateSystem, STAR_CLASS_WEIGHTS, SCALE, planetVisualRadius } from './StarSystemGenerator.js';
 import { starName } from './NameGen.js';
 
 const LY_PER_KPC = 3261.56;
@@ -124,11 +124,26 @@ export class Galaxy {
         scanned: false,
         resources: [{ id: 'hydrogen', quantity: 120 }, { id: 'iron', quantity: 90 }],
       }];
-      // Guarantee a habitable terrestrial world with a starter ruin.
-      const habitable = home.planets.find((p) => p.type === 'terrestrial' || p.type === 'ocean')
-        ?? home.planets.find((p) => p.landable)
+      // Guarantee a habitable terrestrial world with a starter ruin. It has to
+      // be landable and clear of the star's rendered surface: orbits start at
+      // 0.25 AU while a yellow dwarf is drawn 0.62 AU in radius, so the
+      // innermost world can end up inside its own star.
+      const clearanceAu = (p) => (home.star.radiusUnits + planetVisualRadius(p.radiusKm) * 2) / SCALE.unitsPerAu;
+      const clearsStar = (p) => p.orbitAu >= clearanceAu(p);
+      const habitable = home.planets.find((p) => clearsStar(p) && (p.type === 'terrestrial' || p.type === 'ocean'))
+        ?? home.planets.find(clearsStar)
         ?? home.planets[0];
       if (habitable) {
+        if (!clearsStar(habitable)) {
+          // Push it out, and every world beyond it, so order and spacing hold.
+          const shift = clearanceAu(habitable) - habitable.orbitAu + 1e-6;
+          for (const planet of home.planets.slice(home.planets.indexOf(habitable))) {
+            planet.orbitAu += shift;
+          }
+        }
+        // `landable` is fixed when the planet is generated, so the world this
+        // hand-placement turns habitable has to be marked landable here.
+        habitable.landable = true;
         habitable.type = 'terrestrial';
         habitable.typeLabel = 'Terrestrial';
         habitable.life = true;

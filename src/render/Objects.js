@@ -5,7 +5,7 @@
  * StarSystemGenerator) but carry their real physical values for the UI.
  */
 import * as THREE from '../../vendor/three.module.js';
-import { SCALE } from '../world/StarSystemGenerator.js';
+import { SCALE, planetVisualRadius } from '../world/StarSystemGenerator.js';
 import {
   SKY_VERT, SKY_FRAG, PLANET_VERT, PLANET_FRAG, ATMO_VERT, ATMO_FRAG,
   STAR_VERT, STAR_FRAG, DISK_VERT, DISK_FRAG, NEBULA_VERT, NEBULA_FRAG,
@@ -15,10 +15,9 @@ import { Rng } from '../core/Random.js';
 
 const tmpColor = new THREE.Color();
 
-/** Visual radius of a planet from its real radius (exaggerated for play). */
-export function planetVisualRadius(radiusKm) {
-  return Math.max(2.2, radiusKm / SCALE.kmPerUnit);
-}
+// The scale helper lives with SCALE in the world layer, which needs it too;
+// re-exported here because the render code has always imported it from here.
+export { planetVisualRadius };
 
 /** Deep-space backdrop. */
 export function makeSkybox(seed = 1, bandColor = '#4a6fa5', exposure = 1.0) {

@@ -8,6 +8,7 @@ import assert from 'node:assert/strict';
 import { loadAllData } from '../src/core/DataLoader.js';
 import { GameState } from '../src/sim/GameState.js';
 import { createGalaxy } from '../src/world/GalaxyGenerator.js';
+import { SCALE, planetVisualRadius } from '../src/world/StarSystemGenerator.js';
 import { saveSystem } from '../src/core/SaveSystem.js';
 
 const data = await loadAllData();
@@ -54,6 +55,19 @@ test('galaxy has the required regions and a playable home system', () => {
   assert.ok(g.home.ruins.length >= 1, 'home system has a starter ruin');
   assert.ok(g.home.planets.some((p) => p.landable));
   assert.ok(g.anchorSystemId, 'mystery anchor system exists');
+});
+
+test('the home world is landable, holds the starter ruin and orbits outside its star', () => {
+  for (const seed of ['MilkyWay-4471', 'alpha', 'beta', 'gamma', 'delta', 'seed-26']) {
+    const home = createGalaxy(seed, data.regions).home;
+    const ruin = home.ruins[0];
+    assert.ok(ruin, `${seed}: home system has a starter ruin`);
+    const planet = home.planets.find((p) => p.id === ruin.planetId);
+    assert.ok(planet, `${seed}: the starter ruin sits on a planet`);
+    assert.equal(planet.landable, true, `${seed}: the starter ruin's planet is landable`);
+    const clearance = (home.star.radiusUnits + planetVisualRadius(planet.radiusKm) * 2) / SCALE.unitsPerAu;
+    assert.ok(planet.orbitAu >= clearance - 1e-9, `${seed}: the home world orbits outside its star`);
+  }
 });
 
 test('star systems produce varied gameplay (red dwarf vs blue giant vs black hole)', () => {
