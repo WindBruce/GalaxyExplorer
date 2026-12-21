@@ -64,6 +64,10 @@ export class SpaceState {
 
     const scene = this._ensureScene();
     scene.build(system);
+    // The scene was just rebuilt, so any mesh the hostiles still hold belongs
+    // to the old scene and has to go. A forced re-entry (a loaded save) skips
+    // exit(), so this cannot be left to exit() alone.
+    for (const h of state.combat.hostiles) h._mesh = null;
     game.scene.add(scene.root);
 
     this.controls = new FlightControls(game.camera, scene.shipObject);
@@ -91,6 +95,17 @@ export class SpaceState {
       this.game.scene.remove(this.scene.root);
       this.scene.dispose();
     }
+    // The renderer objects belong to the scene that was just disposed. Drop
+    // them: a hostile that keeps its old mesh would go on shooting while
+    // being invisible when the player comes back to the system.
+    for (const h of this.game.state?.combat?.hostiles ?? []) h._mesh = null;
+    this.bolts = [];
+    this.explosions = [];
+    if (this.miningBeam) {
+      this.scene?.root.remove(this.miningBeam);
+      this.miningBeam = null;
+    }
+    this.mining = false;
     this.target = null;
     this.scanning = null;
     this.game.ui.hud.setPrompt(null);

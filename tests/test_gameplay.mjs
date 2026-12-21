@@ -54,6 +54,37 @@ test('mining an asteroid fills the hold', async (t) => {
   }
 });
 
+test('hostiles are visible again after leaving and re-entering the system', async (t) => {
+  if (!(await loadJsdom())) return t.skip('jsdom unavailable');
+  const { game, state, dom } = await boot();
+  try {
+    const space = game.states.current;
+    state.combat.spawn(1, 'pirate');
+    space.update(1 / 60);
+    const hostile = state.combat.hostiles[0];
+    assert.ok(hostile._mesh, 'the hostile has a mesh');
+    assert.ok(space.scene.root.children.includes(hostile._mesh), 'the mesh is in the scene');
+
+    // Leave the system and come back. The hostile is still alive and still
+    // shooting, so it has to be visible again.
+    game.states.change('map');
+    game.states.change('space');
+    const again = game.states.current;
+    again.update(1 / 60);
+    assert.equal(state.combat.hostiles.length, 1, 'the hostile is still alive');
+    assert.ok(hostile._mesh, 'the hostile has a mesh again');
+    assert.ok(again.scene.root.children.includes(hostile._mesh), 'the hostile is visible again');
+
+    // A loaded save re-enters the same state without leaving it first.
+    game.states.change('space', null, true);
+    const reloaded = game.states.current;
+    reloaded.update(1 / 60);
+    assert.ok(reloaded.scene.root.children.includes(hostile._mesh), 'the hostile is visible after a forced re-entry');
+  } finally {
+    dom.restore();
+  }
+});
+
 test('weapons fire repeatedly and destroy hostiles', async (t) => {
   if (!(await loadJsdom())) return t.skip('jsdom unavailable');
   const { game, state, dom } = await boot();

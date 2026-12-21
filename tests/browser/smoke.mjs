@@ -389,6 +389,20 @@ try {
 
   await pressUntil('KeyM', 'space');
 
+  // The hostile from the saved combat is still alive: after leaving the
+  // system and coming back it has to be on screen again.
+  const hostile = await page.evaluate(() => {
+    const g = window.galaxyExplorer;
+    const h = g.state.combat.hostiles[0];
+    if (!h) return 'no hostile';
+    const scene = g.states.current.scene;
+    return h._mesh && scene.root.children.includes(h._mesh) ? 'visible' : 'invisible';
+  });
+  if (hostile !== 'visible') {
+    problems.push('[space scene] the hostile is ' + hostile + ' after re-entering the system');
+  }
+  console.log('ok   hostile back   (' + hostile + ')');
+
   // The map's handlers live on the window. Once the map is closed they must
   // not swallow the page's wheel events any more.
   const wheelBlocked = await page.evaluate(() => {
