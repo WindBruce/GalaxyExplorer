@@ -566,6 +566,34 @@ test('a new game starts from a clean slate', () => {
   state.newGame('reset-seed', 'Test Commander');
   assert.equal(snapshot(), baseline, 'a new game restores the fresh-game state');
 });
+test('a contract pays its signing bonus only once', () => {
+  const state = freshState('quest-bonus');
+  const questId = 'q_firstSurvey';
+  const xpBefore = state.player.xp;
+  assert.equal(state.quests.start(questId).ok, true, 'the contract can be taken');
+  const xpAfterFirst = state.player.xp;
+  assert.ok(xpAfterFirst > xpBefore, 'accepting a contract pays the signing bonus');
+
+  // Abandoning it and taking it again must not pay the bonus a second time.
+  state.quests.abandon(questId);
+  assert.equal(state.quests.start(questId).ok, true, 'the contract can be taken again');
+  assert.equal(state.player.xp, xpAfterFirst, 'the signing bonus is paid once');
+
+  for (let i = 0; i < 6; i++) {
+    state.quests.abandon(questId);
+    state.quests.start(questId);
+  }
+  assert.equal(state.player.level, 1, 'accepting and abandoning cannot farm levels');
+  assert.equal(state.player.xp, xpAfterFirst, 'the bonus stays paid');
+
+  // A load must not hand the bonus out again.
+  const restored = new GameState(data);
+  assert.equal(restored.deserialize(state.serialize()), true);
+  restored.quests.abandon(questId);
+  restored.quests.start(questId);
+  assert.equal(restored.player.xp, xpAfterFirst, 'the bonus stays paid after a load');
+});
+
 test('a new game starts at level one with the opening credits', () => {
   const state = freshState('opening-seed');
   assert.equal(state.player.level, 1, 'the opening does not level the player up');

@@ -13,6 +13,8 @@ export class QuestSystem {
     this.failed = [];
     /** Quest ids the player has unlocked (available to start). */
     this.unlocked = [];
+    /** Quest ids that already paid their signing bonus. */
+    this.accepted = new Set();
     this._wireEvents();
   }
 
@@ -96,7 +98,12 @@ export class QuestSystem {
     for (const o of objectives) {
       if (o.type === 'travelTo' && o.targetId === this.state.location.systemId) this._advance(quest, o);
     }
-    this.state.addXp(50);
+    // The signing bonus is paid once per contract: taking a quest, dropping
+    // it and taking it again used to farm experience, levels and credits.
+    if (!this.accepted.has(questId)) {
+      this.accepted.add(questId);
+      this.state.addXp(50);
+    }
     return { ok: true, quest };
   }
 
@@ -428,6 +435,7 @@ export class QuestSystem {
     this.completed = [];
     this.failed = [];
     this.unlocked = [];
+    this.accepted = new Set();
   }
 
   serialize() {
@@ -435,6 +443,7 @@ export class QuestSystem {
       active: this.active,
       completed: this.completed.map((q) => q.id),
       unlocked: this.unlocked,
+      accepted: [...this.accepted],
     };
   }
 
@@ -443,5 +452,6 @@ export class QuestSystem {
     this.active = data.active ?? [];
     this.completed = (data.completed ?? []).map((id) => ({ id, title: this.template(id)?.title ?? id, rewards: {} }));
     this.unlocked = data.unlocked ?? [];
+    this.accepted = new Set(data.accepted ?? []);
   }
 }
