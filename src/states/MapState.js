@@ -33,6 +33,8 @@ export class MapState {
       this.scene.updateRoute();
     }
     game.scene.add(this.scene.root);
+    // The map's mouse and wheel handlers only belong to an open map.
+    this.scene.bind();
     this.selectedId = game.state.location.systemId;
     this.scene.setSelected(this.selectedId);
     game.input.exitPointerLock();
@@ -42,7 +44,10 @@ export class MapState {
   }
 
   exit() {
-    if (this.scene) this.game.scene.remove(this.scene.root);
+    if (this.scene) {
+      this.scene.unbind();
+      this.game.scene.remove(this.scene.root);
+    }
     this.game.ui.hideGalacticMap();
     this.game.ui.hud.show();
   }

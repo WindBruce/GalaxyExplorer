@@ -389,6 +389,16 @@ try {
 
   await pressUntil('KeyM', 'space');
 
+  // The map's handlers live on the window. Once the map is closed they must
+  // not swallow the page's wheel events any more.
+  const wheelBlocked = await page.evaluate(() => {
+    const ev = new WheelEvent('wheel', { deltaY: 120, bubbles: true, cancelable: true });
+    document.body.dispatchEvent(ev);
+    return ev.defaultPrevented;
+  });
+  if (wheelBlocked) problems.push('[galactic map] the closed map still swallows wheel events');
+  console.log('ok   map closed   (wheel not swallowed: ' + !wheelBlocked + ')');
+
   // ---- Surface -------------------------------------------------------------
   // Probe, not a flight test: landing needs the ship piloted to a planet,
   // which is not scriptable here. Entering the state directly still builds

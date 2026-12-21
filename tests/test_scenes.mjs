@@ -284,6 +284,46 @@ test('the galactic map is rebuilt when the galaxy changes', async (t) => {
     globalThis.window = prevWindow;
   }
 });
+test('the map releases its global mouse handlers when it closes', async (t) => {
+  if (!dom) return t.skip('jsdom unavailable');
+  const state = await readyState('map-listeners');
+  const added = [];
+  const removed = [];
+  const listeners = {
+    addEventListener: (type) => added.push(type),
+    removeEventListener: (type) => removed.push(type),
+  };
+  const prevWindow = globalThis.window;
+  globalThis.window = listeners;
+  try {
+    const canvas = {
+      addEventListener() {}, removeEventListener() {},
+      getBoundingClientRect: () => ({ left: 0, top: 0, width: 800, height: 600 }),
+    };
+    const game = {
+      state,
+      scene: new THREE.Scene(),
+      input: new Input(canvas),
+      renderer: { domElement: canvas },
+      ui: {
+        showGalacticMap() {}, hideGalacticMap() {},
+        hud: { hide() {}, show() {} },
+        updateGalacticMapSelection() {},
+      },
+      states: { change() {} },
+      bus: { emit() {} },
+    };
+    const mapState = new MapState(game);
+    mapState.enter();
+    assert.ok(added.includes('wheel'), 'the map listens for the wheel while it is open');
+    assert.ok(added.includes('mousedown'), 'the map listens for drags while it is open');
+    mapState.exit();
+    assert.ok(removed.includes('wheel'), 'the map releases the wheel handler when it closes');
+    assert.ok(removed.includes('mousemove'), 'the map releases the drag handler when it closes');
+  } finally {
+    globalThis.window = prevWindow;
+  }
+});
 
 
 test('object factories produce tagged meshes', async (t) => {

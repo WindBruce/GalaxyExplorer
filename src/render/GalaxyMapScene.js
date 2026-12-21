@@ -30,10 +30,19 @@ export class GalaxyMapScene {
     this._theta = Math.PI / 2;
     this._phi = 1.05;
     this._radius = 30;
-    this._bindInput();
+    this._bound = false;
   }
 
-  _bindInput() {
+  /**
+   * Attach the global mouse and wheel handlers.
+   *
+   * They live on `window`, so they keep firing while the map is closed
+   * unless they are released: a wheel event anywhere on the page would zoom
+   * the map instead of scrolling the page.
+   */
+  bind() {
+    if (this._bound) return;
+    this._bound = true;
     this._onDown = (e) => {
       this._drag.active = true;
       this._drag.x = e.clientX;
@@ -59,11 +68,18 @@ export class GalaxyMapScene {
     window.addEventListener('wheel', this._onWheel, { passive: false });
   }
 
-  dispose() {
+  /** Release the global handlers again. */
+  unbind() {
+    if (!this._bound) return;
+    this._bound = false;
     window.removeEventListener('mousedown', this._onDown);
     window.removeEventListener('mouseup', this._onUp);
     window.removeEventListener('mousemove', this._onMove);
     window.removeEventListener('wheel', this._onWheel);
+  }
+
+  dispose() {
+    this.unbind();
     this.root.traverse((o) => {
       if (o.geometry) o.geometry.dispose?.();
       if (o.material) o.material.dispose?.();
