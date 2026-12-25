@@ -48,7 +48,9 @@ export class SaveSystem {
     try {
       const parsed = JSON.parse(raw);
       const ok = state.deserialize(parsed);
-      return ok ? { ok: true, slot, save: parsed } : { ok: false, reason: 'Corrupt save' };
+      return ok
+        ? { ok: true, slot, save: parsed }
+        : { ok: false, reason: state.lastLoadError ?? 'Corrupt save' };
     } catch (err) {
       return { ok: false, reason: String(err) };
     }
@@ -104,7 +106,9 @@ export class SaveSystem {
   importJSON(state, text) {
     try {
       const parsed = JSON.parse(text);
-      return state.deserialize(parsed) ? { ok: true } : { ok: false, reason: 'Corrupt save' };
+      return state.deserialize(parsed)
+        ? { ok: true }
+        : { ok: false, reason: state.lastLoadError ?? 'Corrupt save' };
     } catch (err) {
       return { ok: false, reason: String(err) };
     }

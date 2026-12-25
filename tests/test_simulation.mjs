@@ -566,6 +566,57 @@ test('a new game starts from a clean slate', () => {
   state.newGame('reset-seed', 'Test Commander');
   assert.equal(snapshot(), baseline, 'a new game restores the fresh-game state');
 });
+test('a save is only loaded when it is complete and current', () => {
+  const state = freshState('save-guard');
+  const good = state.serialize();
+  const creditsBefore = state.player.credits;
+  const systemBefore = state.location.systemId;
+
+  // A save from another build.
+  const future = { ...good, version: good.version + 1 };
+  assert.equal(state.deserialize(future), false, 'a save from a newer build is refused');
+  assert.ok(state.lastLoadError.includes('version'), 'the reason mentions the version');
+
+  // A save that is missing its parts.
+  assert.equal(state.deserialize({}), false, 'an empty save is refused');
+  assert.equal(state.deserialize({ version: good.version }), false, 'a save without a player is refused');
+  assert.equal(state.deserialize({ ...good, location: undefined }), false, 'a save without a location is refused');
+  assert.equal(state.deserialize({ ...good, galaxy: undefined }), false, 'a save without a galaxy is refused');
+  assert.equal(state.deserialize({ ...good, archive: {} }), false, 'a save with a broken archive is refused');
+  assert.equal(state.deserialize({ ...good, skills: 'nope' }), false, 'a save with a broken skill list is refused');
+  assert.equal(state.deserialize({ ...good, combat: [] }), false, 'a save with a broken combat section is refused');
+
+  // A save that points at a system that does not exist.
+  const unknown = { ...good, location: { ...good.location, systemId: 'not_a_system' } };
+  assert.equal(state.deserialize(unknown), false, 'a save with an unknown system is refused');
+
+  // A refused load must not touch the running game.
+  assert.equal(state.player.credits, creditsBefore, 'the game keeps its own credits');
+  assert.equal(state.location.systemId, systemBefore, 'the game keeps its own system');
+
+  // A current save still loads.
+  assert.equal(state.deserialize(good), true, 'a current save loads');
+  assert.equal(state.lastLoadError, null, 'a successful load reports no error');
+
+  // The save system reports why a slot could not be loaded.
+  const mem = new Map();
+  globalThis.localStorage = {
+    getItem: (k) => (mem.has(k) ? mem.get(k) : null),
+    setItem: (k, v) => mem.set(k, v),
+    removeItem: (k) => mem.delete(k),
+  };
+  try {
+    saveSystem.save('slot1', state);
+    const key = [...mem.keys()][0];
+    mem.set(key, JSON.stringify({ version: 99 }));
+    const res = saveSystem.load('slot1', state);
+    assert.equal(res.ok, false, 'the broken slot is not loaded');
+    assert.ok(String(res.reason).includes('version'), 'the slot reports why: ' + res.reason);
+  } finally {
+    delete globalThis.localStorage;
+  }
+});
+
 test('a contract pays its signing bonus only once', () => {
   const state = freshState('quest-bonus');
   const questId = 'q_firstSurvey';

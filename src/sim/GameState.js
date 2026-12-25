@@ -90,6 +90,8 @@ export class GameState {
     // A new game restarts the timeline from here.
     this._startStardate = this.clock.stardate;
     this.galaxy = null;
+    // Why the last load failed, so the UI can say more than "corrupt save".
+    this.lastLoadError = null;
 
     this.player = defaultPlayer();
 
@@ -315,9 +317,60 @@ export class GameState {
     };
   }
 
+  /**
+   * Check a save before the running game is touched.
+   *
+   * Returns null when the save can be loaded, or the reason why it cannot.
+   * The check runs first, so a broken save cannot leave the game half-loaded.
+   */
+  validateSave(save) {
+    if (!save || typeof save !== 'object') return 'The save is empty';
+    const version = Number(save.version);
+    if (!Number.isFinite(version)) return 'The save has no version';
+    if (version !== SAVE_VERSION) {
+      return `The save is version ${version}, this build reads version ${SAVE_VERSION}`;
+    }
+    if (!save.player || typeof save.player !== 'object') return 'The save has no player state';
+    if (!save.location || typeof save.location !== 'object') return 'The save has no location';
+    if (typeof save.location.systemId !== 'string') return 'The save has no system';
+    if (!save.galaxy || typeof save.galaxy !== 'object') return 'The save has no galaxy';
+    const seed = save.galaxy.seed;
+    if (typeof seed !== 'number' && typeof seed !== 'string') return 'The save has no galaxy seed';
+    // The sections the state reads back have to have the shape it expects.
+    const lists = ['skills', 'techCapabilities', 'archive', 'civs'];
+    for (const key of lists) {
+      if (save[key] !== undefined && !Array.isArray(save[key])) return `The save has a broken ${key} list`;
+    }
+    const sections = ['clock', 'research', 'stats', 'resources', 'flags', 'equipment', 'quests', 'events', 'combat', 'archaeology'];
+    for (const key of sections) {
+      const value = save[key];
+      if (value === undefined) continue;
+      if (!value || typeof value !== 'object' || Array.isArray(value)) {
+        return `The save has a broken ${key} section`;
+      }
+    }
+    return null;
+  }
+
   deserialize(save) {
-    if (!save) return false;
+    this.lastLoadError = null;
+    const problem = this.validateSave(save);
+    if (problem) {
+      this.lastLoadError = problem;
+      console.error('[GameState] Refusing to load the save:', problem);
+      return false;
+    }
     try {
+      // Rebuild the galaxy first: it is deterministic, and the system the save
+      // points at has to exist in it before the running game is overwritten.
+      const galaxy = createGalaxy(save.galaxy.seed, this.data.regions);
+      const system = galaxy.getSystem(save.location.systemId);
+      if (!system) {
+        this.lastLoadError = 'The save points at a system that is not in this galaxy';
+        console.error('[GameState] Refusing to load the save:', this.lastLoadError);
+        return false;
+      }
+
       this.clock.deserialize(save.clock);
       Object.assign(this.player, save.player ?? {});
       Object.assign(this.ship, save.ship ?? {});
@@ -335,34 +388,31 @@ export class GameState {
       this.events.deserialize(save.events);
       this.combat.deserialize(save.combat);
 
-      // Rebuild the galaxy (deterministic) and restore discovery state.
-      const gsave = save.galaxy;
-      this.galaxy = createGalaxy(gsave?.seed ?? 'GalaxyExplorer', this.data.regions);
+      // Install the rebuilt galaxy and restore the discovery state.
+      this.galaxy = galaxy;
       this.civs.assignPresence(this.galaxy);
-      if (gsave) {
-        for (const id of gsave.discovered ?? []) {
-          const s = this.galaxy.getSystem(id);
-          if (s) s.discovered = true;
-        }
-        for (const id of gsave.visited ?? []) {
-          const s = this.galaxy.getSystem(id);
-          if (s) s.visited = true;
-        }
-        for (const id of gsave.surveyed ?? []) {
-          const s = this.galaxy.getSystem(id);
-          if (s) s.surveyed = true;
-        }
+      for (const id of save.galaxy.discovered ?? []) {
+        const s = this.galaxy.getSystem(id);
+        if (s) s.discovered = true;
       }
-      const loc = save.location ?? {};
-      this.location.systemId = loc.systemId ?? this.galaxy.homeSystemId;
-      this.location.system = this.galaxy.getSystem(this.location.systemId);
-      this.location.planetId = loc.planetId ?? null;
-      this.location.mode = loc.mode ?? 'space';
-      this.location.position = loc.position ?? { x: 0, y: 0, z: 0 };
+      for (const id of save.galaxy.visited ?? []) {
+        const s = this.galaxy.getSystem(id);
+        if (s) s.visited = true;
+      }
+      for (const id of save.galaxy.surveyed ?? []) {
+        const s = this.galaxy.getSystem(id);
+        if (s) s.surveyed = true;
+      }
+      this.location.systemId = system.id;
+      this.location.system = system;
+      this.location.planetId = save.location.planetId ?? null;
+      this.location.mode = save.location.mode ?? 'space';
+      this.location.position = save.location.position ?? { x: 0, y: 0, z: 0 };
 
       this.shipSystem.recompute();
       return true;
     } catch (err) {
+      this.lastLoadError = String(err);
       console.error('[GameState] Failed to load save:', err);
       return false;
     }
