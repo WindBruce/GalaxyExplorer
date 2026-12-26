@@ -9,16 +9,18 @@
 
 ```bash
 npm start      # http://localhost:8080
-npm test       # 75 个无头测试
-npm run check  # 对每个源文件做语法检查
+npm test       # 107 个无头测试
+npm run check  # 跨平台语法检查全部源文件（scripts/check.mjs）
 npm run test:browser  # 真实浏览器冒烟测试（Chrome、Edge 或 Playwright 的 Chromium）
 ```
 
 文档：[`docs/design.md`](docs/design.md)（游戏设计）·
-[`docs/architecture.md`](docs/architecture.md)（代码架构） ·
+[`docs/architecture.md`](docs/architecture.md)（代码架构）·
+[`docs/roadmap.md`](docs/roadmap.md)（开发路线图） ·
 **中文版**：[`README.zh-CN.md`](README.zh-CN.md) ·
 [`docs/design.zh-CN.md`](docs/design.zh-CN.md) ·
-[`docs/architecture.zh-CN.md`](docs/architecture.zh-CN.md)
+[`docs/architecture.zh-CN.md`](docs/architecture.zh-CN.md) ·
+[`docs/roadmap.zh-CN.md`](docs/roadmap.zh-CN.md)
 
 ---
 
@@ -38,7 +40,7 @@ npm run test:browser  # 真实浏览器冒烟测试（Chrome、Edge 或 Playwrig
 | 银河地图 | 3D 星区云、跃迁范围圈、航线预览、星系档案、点击选中 |
 | 异星遗迹 | 5 个已灭绝文明、遗迹地点、遗物发掘 |
 | 异星文明 | 4 个现存文化，具备对话、贸易、声望与政治 |
-| 任务 | 12 个任务，含类型化目标与任务链 |
+| 任务 | 14 个任务，含类型化目标与解锁链 |
 | 对话 | 受声望、能力与标志位控制的分支对话树 |
 | 科技树 | 10 个分类共 55 项科技，含受遗物解锁的逆向重建 |
 | 存档 / 读档 | 4 个存档位 + 自动存档 + JSON 导出 / 导入 |

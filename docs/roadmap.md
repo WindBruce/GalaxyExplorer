@@ -28,20 +28,25 @@
 
 ---
 
-## Phase 0 — Tooling foundation, quest reachability, anti-dead-data guards
+## Phase 0 — Tooling foundation, quest reachability, anti-dead-data guards (completed)
 
 | Item | What changes | Acceptance |
 | --- | --- | --- |
 | Cross-platform `npm run check` | Replace the POSIX `for $(find ...)` loop with `scripts/check.mjs` (Node `fs` walk + `node --check`), so Windows and CI run the same check | `npm run check` passes locally on Windows and on Ubuntu CI |
 | Wire the two orphan quests | `q_derelict` and `q_ashenSalvage` have no unlock source (`newGame`, dialogue/event `effects.quest`, or `rewards.unlockQuest`). Give them real entry points via existing quest rewards or existing dialogue options | Both quests appear in the missions panel and can be accepted and completed |
 | Static content guards | Extend `tests/test_content.mjs`: (a) every quest has an unlock source and is reachable by BFS from the initial unlocked quests; (b) every module stat key is recognised by `ShipSystem.recompute` and consumed by gameplay | Injecting a dummy orphan quest or dead stat key into test fixtures fails the test |
-| Docs & README alignment | Sync counts in README (en/zh), `design.md` and `architecture.md` with the data packs (56 modules, 14 quests, 28 artifacts, 15 events, current test count) | Documented numbers match `data/*.json` and `npm test` |
+| Docs & README alignment | Sync counts in README (en/zh), `design.md` and `architecture.md` with the data packs (57 modules, 14 quests, 28 artifacts, 15 events, 107 tests) | Documented numbers match `data/*.json` and `npm test` |
 
 ---
 
 ## Phase 1 — Make numbers real: modules, skills, techs and jump charge
 
-### 1.1 Module stats and derived-stat consumption (first implementation slice)
+### 1.1 Module stats and derived-stat consumption (completed)
+
+> Implemented with two small extensions: `burnEfficiency` also feeds jump fuel
+> economy, and `chargeTime` is the sole entry left in the Phase 0 consumption
+> pending list until §1.4. Batch analysis unlocks when AI `automation > 1`
+> (above the starter Basic Ship Intelligence).
 
 - **Hull regeneration**: `Game._tick` stops hand-rolling shield regen and calls
   `state.shipSystem.recharge(dt)` instead. `ShipSystem.recharge` already existed
@@ -116,8 +121,9 @@ jumps are blocked while charging; closing the map (`Esc`) cancels the jump and
 refunds fuel. Charging is transient and never serialised into saves.
 
 **Phase 1 acceptance**
-- The Phase 0 whitelist test passes with **zero** pending lists: all 56 module
-  stat keys, all skill `bonuses` keys and all 55 tech capabilities are consumed.
+- The Phase 0 whitelist test passes with **zero** pending lists: all module
+  stat keys on the 57 modules, all skill `bonuses` keys and all 55 tech
+  capabilities are consumed.
 - Behavioural comparison tests install `drone_t1` / `ai_t2` and assert changes in
   mining, scanning, damage or research; `recharge` test proves `hullRegen`
   restores hull.

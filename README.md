@@ -10,13 +10,14 @@ vendored in `vendor/`.
 
 ```bash
 npm start      # http://localhost:8080
-npm test       # 75 headless tests
-npm run check  # syntax check every source file
+npm test       # 107 headless tests
+npm run check  # cross-platform syntax check of every source file (scripts/check.mjs)
 npm run test:browser  # real-browser smoke test (Chrome, Edge or Playwright's Chromium)
 ```
 
 Docs: [`docs/design.md`](docs/design.md) (the game) ·
-[`docs/architecture.md`](docs/architecture.md) (the code).
+[`docs/architecture.md`](docs/architecture.md) (the code) ·
+[`docs/roadmap.md`](docs/roadmap.md) (development roadmap).
 
 ---
 
@@ -36,7 +37,7 @@ Docs: [`docs/design.md`](docs/design.md) (the game) ·
 | Galaxy map | 3D region cloud, jump range ring, route preview, system dossier, click to select |
 | Alien ruins | 5 extinct civilisations, ruin sites, artifact excavation |
 | Alien civilisations | 4 living cultures with dialogue, trade, reputation, politics |
-| Quests | 12 quests with typed objectives and chains |
+| Quests | 14 quests with typed objectives and unlock chains |
 | Dialogue | Branching trees gated on reputation, capability and flags |
 | Technology tree | 55 techs in 10 categories, incl. artifact-gated reconstruction |
 | Save / load | 4 slots + autosave + JSON export/import |

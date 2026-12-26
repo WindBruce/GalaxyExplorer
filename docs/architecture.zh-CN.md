@@ -6,7 +6,7 @@
 
 ```
 npm start     # http://localhost:8080
-npm test      # 69 个无头测试（模拟、内容、界面、渲染、通关）
+npm test      # 107 个无头测试（模拟、内容、界面、渲染、通关）
 npm run check # 对每个源文件执行 node --check
 ```
 
@@ -94,10 +94,10 @@ GameState
 | `skills.json` | 8 个职业分支共 41 个技能节点，含 `statMods` / `flat` / `bonuses` |
 | `civilizations.json` | 4 个现存文明（对话树、经济、政治）+ 5 个已灭绝文明 |
 | `species.json` | 每个文明的物种档案 |
-| `artifacts.json` | 26 件遗物：等级、文明标签、纪元、`supports`（时间线事件）、`techTag` |
-| `quests.json` | 12 个任务，含目标图与任务链 |
+| `artifacts.json` | 28 件遗物：等级、文明标签、纪元、`supports`（时间线事件）、`techTag` |
+| `quests.json` | 14 个任务，含目标图与解锁链 |
 | `timeline.json` | 8 个纪元、8 个剧本事件，以及 6 阶段的主线谜团（`m0`–`m5`） |
-| `events.json` | 14 个动态叙事事件，含加权、上下文受控的选项 |
+| `events.json` | 15 个动态叙事事件，含加权、上下文受控的选项 |
 
 新增一种遗迹类型、文明或任务只需要改 JSON，最多再加一条标签映射——不需要改动引擎。
 如果某个内容包引用了不存在的 id（悬空的对话节点、未知的科技前置、没有对应科技的遗物
@@ -235,12 +235,13 @@ data/i18n/content/zh.json  内容包的叙述文本 -> 中文文本
 
 | 套件 | 证明了什么 |
 | --- | --- |
-| `tests/test_simulation.mjs` | 17 个测试：银河确定性、系统多样性、新游戏不变量、模块属性与门槛、货舱上限、技能、研究、遗物分析 → 证据 → 谜团阶段、任务、文明声望 / 对话 / 市场、事件、战斗、跃迁、存档往返 |
-| `tests/test_content.mjs` | 12 个测试：每个相对 import 都能解析、JS 引用的每个 DOM id 都存在于 `index.html`、所有内容包格式良好、内容中无悬空引用 |
-| `tests/test_ui.mjs` | 11 个测试：jsdom 驱动真实的 HUD、全部九个面板、对话、事件、空间站 / 贸易、分析、银河地图与主菜单 |
-| `tests/test_scenes.mjs` | 5 个测试：真实 Three.js 场景构建、动画循环、控制器、对象工厂 |
+| `tests/test_simulation.mjs` | 31 个测试：银河确定性、系统多样性、新游戏不变量、模块属性与门槛、货舱上限、技能、研究、遗物分析 → 证据 → 谜团阶段、任务（含孤儿任务链可达性）、文明声望 / 对话 / 市场、事件、战斗、跃迁、存档往返 |
+| `tests/test_module_stats.mjs` | 8 个测试：护盾与船体回复、`*Assist` 乘区、无人机与发掘节奏、引擎燃效、异星生物/异常首次扫描奖励、AI 批量分析、武器射程限制 |
+| `tests/test_content.mjs` | 14 个测试：每个相对 import 都能解析、JS 引用的每个 DOM id 都存在于 `index.html`、所有内容包格式良好、内容中无悬空引用、任务解锁 BFS 可达性与模块属性消费审计（含投毒夹具反向验证） |
+| `tests/test_ui.mjs` | 13 个测试：jsdom 驱动真实的 HUD、全部九个面板、批量文物分析、对话、事件、空间站 / 贸易、分析、银河地图与主菜单 |
+| `tests/test_scenes.mjs` | 8 个测试：真实 Three.js 场景构建、动画循环、控制器、对象工厂 |
 | `tests/test_boot.mjs` | 6 个测试：仅替换 `WebGLRenderer`（`tests/helpers/three-stub.mjs`，通过 `node --import ./tests/helpers/register.mjs` 安装）来构造真实的 `Game`，并驱动 启动 → 新游戏 → 飞行 → 存档 / 读档 → 刷新页面继续 → 地表恢复 → 受控的 `enter()` 失败 |
-| `tests/test_playthrough.mjs` + `tests/test_gameplay.mjs` | 9 个测试：飞行 → 锁定 → 扫描 → 地图 → 跃迁 → 降落 → 发掘 → 采矿 → 战斗 → 对接 → 存档 / 读档，全部通过真实状态机 |
+| `tests/test_playthrough.mjs` + `tests/test_gameplay.mjs` | 12 个测试：飞行 → 锁定 → 扫描 → 地图 → 跃迁 → 降落 → 发掘 → 采矿 → 战斗 → 对接 → 存档 / 读档，全部通过真实状态机 |
 
 依赖 DOM 的套件需要 jsdom；若未安装它们会自行跳过，因此 `npm test` 在裸检出的环境中
 依然保持绿色。`tests/helpers/dom.mjs` 把 jsdom 安装为 Node 全局变量（不含

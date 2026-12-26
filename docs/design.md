@@ -107,7 +107,9 @@ output/draw, shield and regen, hull and regen, weapon damage/rate/range, cargo,
 mining yield/rate, scan range/resolution, analysis/translation/excavation,
 research, hazard resist, drones, automation) are recomputed from the loadout,
 then modified by skills and technology capabilities. Overloaded power browns out
-shields and thrust.
+shields and thrust. Drone and AI `*Assist` stats multiply mining yield, scan
+speed, damage, research, translation and analysis; an AI core above Basic Ship
+Intelligence unlocks batch artefact analysis in the archaeology panel.
 
 ### 4.7 Character progression
 XP from scans, landings, kills, excavations, analysis and jumps. Levels grant
@@ -170,14 +172,16 @@ open. Nothing is a binary ally/enemy switch.
 
 ## 7. Quests and events
 
-12 quests, from the opening survey (`q_firstSurvey`) through archaeology
+14 quests, from the opening survey (`q_firstSurvey`) through archaeology
 (`q_ruinSignal`, `q_translation`), civilisation arcs (`q_veshari`,
 `q_kelthariSongs`, `q_perseusSurvey`) and the finale (`q_vanishing`,
 `q_theQuestion`). Objectives are typed (`scanSystem`, `collectResource`,
 `analyzeArtifact`, `researchTech`, `reachRegion`, `talkTo`, `returnTo`, …), so
-progress is tracked by the simulation rather than by scripts.
+progress is tracked by the simulation rather than by scripts. Every quest is
+reachable via initial unlocks, dialogue/event `effects.quest` starts or quest
+reward `unlockQuest` chains (guarded by a BFS test).
 
-14 dynamic events are weighted and context-gated (in system, near a ruin, near a
+15 dynamic events are weighted and context-gated (in system, near a ruin, near a
 black hole, deep space, civilisation present, anomaly density). Every choice has
 a written outcome and persistent effects — flags, reputation, damage, artifacts,
 credits. Events are narrative moments, not random loot rolls.

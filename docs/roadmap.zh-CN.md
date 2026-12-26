@@ -14,20 +14,22 @@
 
 ---
 
-## 阶段 0 — 工程地基、任务可达性与防死数据护栏
+## 阶段 0 — 工程地基、任务可达性与防死数据护栏（已完成）
 
 | 事项 | 具体改动 | 验收标准 |
 | --- | --- | --- |
 | 跨平台 `npm run check` | 把 POSIX `for $(find ...)` 换成 `scripts/check.mjs`（Node `fs` 遍历 + `node --check`），Windows 本地和 CI 用同一脚本 | 本机 Windows 与 Ubuntu CI 上 `npm run check` 均通过 |
 | 接通 2 个孤儿任务 | `q_derelict` 与 `q_ashenSalvage` 不在 `newGame` 初始解锁、对话/事件 `effects.quest`、任何任务的 `rewards.unlockQuest` 里，玩家永远无法在任务面板接到。用已有任务奖励或已有对话选项补上入口 | 两个任务都能在任务面板出现、接受并完成 |
 | 内容静态校验护栏 | 扩展 `tests/test_content.mjs`：① 每个任务都有解锁来源，且从初始解锁任务出发 BFS 可达；② 模块每个 `stats` 键都被 `ShipSystem.recompute` 识别且有玩法消费点 | 向测试夹具注入假孤儿任务或死属性键时，测试会失败 |
-| 文档与 README 对齐 | 同步 README（中/英）、`design.md`、`architecture.md` 里的数量与数据包（56 模块、14 任务、28 文物、15 事件、实测测试数） | 文档数字与 `data/*.json` 及 `npm test` 一致 |
+| 文档与 README 对齐 | 同步 README（中/英）、`design.md`、`architecture.md` 里的数量与数据包（57 模块、14 任务、28 文物、15 事件、107 测试） | 文档数字与 `data/*.json` 及 `npm test` 一致 |
 
 ---
 
 ## 阶段 1 — 数值兑现：模块、技能、科技与跳跃蓄力
 
-### 1.1 模块属性与派生统计消费（第一批实施范围）
+### 1.1 模块属性与派生统计消费（已完成）
+
+> 实施时一并接通了 `burnEfficiency`（降低跳跃燃料消耗）；`chargeTime` 是阶段 0 消费白名单中唯一保留到 §1.4 的待接入项。AI `automation > 1`（高于初始的基础船载智能）即可解锁批量分析。
 
 - **船体自动修复（`hullRegen`）**：`Game._tick` 不再手写回盾，改为调用 `state.shipSystem.recharge(dt)`。`recharge` 早已定义（含 `hullRegen`）却从未被调用，导致装甲 `regen` 和 `repair` 技能完全无效。修复后护盾回复行为保持不变。
 - **模块 `*Assist` 属性**：`miningAssist`、`scanAssist`、`combatAssist`、`researchAssist`、`translationAssist`、`archAssist` 是乘区（数据里 `1` 为基准、`1.4` 为一阶增强）。在 `ShipSystem.recompute` 中乘进 `miningYield`、扫描速度、武器伤害/射速、`research`、`translation` 和 `analysis`，而不是因不在派生表而被丢弃。
@@ -76,7 +78,7 @@
 当前 `MapState.jump` 在同一帧里调 `ftl.jump()` 紧接着 `ftl.arrive()`。改为三段式：`beginJump`（校验并扣燃料、进入蓄力）→ 星图进度条 → 蓄力满后 `arrive` 并切回太空。蓄力中禁止重复跳跃；按 `Esc` 关闭星图取消跳跃并退还燃料。蓄力是瞬时状态，不写入存档。
 
 **阶段 1 验收**
-- 阶段 0 的白名单测试在**没有任何遗留豁免清单**的情况下通过：56 个模块属性、全部技能 `bonuses`、55 个科技 capability 全部被消费。
+- 阶段 0 的白名单测试在**没有任何遗留豁免清单**的情况下通过：57 个模块上的全部 stats 键、全部技能 `bonuses`、55 个科技 capability 全部被消费。
 - 行为对比测试：安装 `drone_t1`/`ai_t2` 前后，采矿、扫描、伤害或研究指标按预期变化；`recharge` 测试证明 `hullRegen` 能回复船体。
 - 每个新 capability 至少 1 个模拟层测试；蓄力跳跃测试覆盖“蓄力中不能二次跳跃”“取消退燃料”“蓄力中存档无污染”。
 

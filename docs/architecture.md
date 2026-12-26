@@ -7,7 +7,7 @@ how it scales.
 
 ```
 npm start     # http://localhost:8080
-npm test      # 75+ headless tests (simulation, content, UI, render, playthrough, roadmap)
+npm test      # 107 headless tests (simulation, content, UI, render, playthrough, roadmap)
 npm run check # node --check over every source file
 ```
 
@@ -99,10 +99,10 @@ quest, technology, skill, artifact or event.
 | `skills.json` | 41 skill nodes across 8 archetypes with `statMods` / `flat` / `bonuses` |
 | `civilizations.json` | 4 living civs (dialogue trees, economy, politics) + 5 extinct civs |
 | `species.json` | species profiles per civ |
-| `artifacts.json` | 26 artifacts: tier, civTag, era, `supports` (timeline events), `techTag` |
-| `quests.json` | 12 quests with objective graphs and chains |
+| `artifacts.json` | 28 artifacts: tier, civTag, era, `supports` (timeline events), `techTag` |
+| `quests.json` | 14 quests with objective graphs and chains |
 | `timeline.json` | 8 eras, 8 scripted events, and the 6-stage main mystery (`m0`–`m5`) |
-| `events.json` | 14 dynamic narrative events with weighted, context-gated choices |
+| `events.json` | 15 dynamic narrative events with weighted, context-gated choices |
 
 Adding a new ruin type, civilization or quest is a JSON edit plus (at most) a
 new entry in a label map — no engine changes. `tests/test_content.mjs` fails the
@@ -262,12 +262,13 @@ simulation.
 
 | Suite | What it proves |
 | --- | --- |
-| `tests/test_simulation.mjs` | 17 tests: galaxy determinism, system variety, new-game invariants, module stats + gating, cargo limits, skills, research, artifact analysis → evidence → mystery stages, quests, civ reputation/dialogue/markets, events, combat, FTL, save round trip |
-| `tests/test_content.mjs` | 12 tests: every relative import resolves, every DOM id referenced by JS exists in `index.html`, all packs are well-formed, no dangling references anywhere in the content |
-| `tests/test_ui.mjs` | 11 tests: jsdom drives the real HUD, all nine panels, dialogue, events, station/trade, analysis, galactic map and main menu |
-| `tests/test_scenes.mjs` | 5 tests: real Three.js scene construction, animation loops, controls, object factories |
+| `tests/test_simulation.mjs` | 31 tests: galaxy determinism, system variety, new-game invariants, module stats + gating, cargo limits, skills, research, artifact analysis → evidence → mystery stages, quests (incl. orphan-chain reachability), civ reputation/dialogue/markets, events, combat, FTL, save round trip |
+| `tests/test_module_stats.mjs` | 8 tests: recharge/hull regen, `*Assist` multipliers, drone/excavation cadence, burn efficiency, xenobiology/anomaly first-scan rewards, AI batch analysis, weapon range gate |
+| `tests/test_content.mjs` | 14 tests: every relative import resolves, every DOM id referenced by JS exists in `index.html`, all packs are well-formed, no dangling references, quest unlock BFS reachability and module-stat consumer audit (with poisoned-fixture controls) |
+| `tests/test_ui.mjs` | 13 tests: jsdom drives the real HUD, all nine panels, batch artefact analysis, dialogue, events, station/trade, analysis, galactic map and main menu |
+| `tests/test_scenes.mjs` | 8 tests: real Three.js scene construction, animation loops, controls, object factories |
 | `tests/test_boot.mjs` | 6 tests: constructs the real `Game` with only `WebGLRenderer` stubbed (`tests/helpers/three-stub.mjs`, installed via `node --import ./tests/helpers/register.mjs`) and drives boot -> new game -> flight -> save/load -> page-reload continue -> surface resume -> contained `enter()` failure |
-| `tests/test_playthrough.mjs` + `tests/test_gameplay.mjs` | 9 tests: fly → target → scan → map → jump → land → excavate → mine → fight → dock → save/load, through the real state machine |
+| `tests/test_playthrough.mjs` + `tests/test_gameplay.mjs` | 12 tests: fly → target → scan → map → jump → land → excavate → mine → fight → dock → save/load, through the real state machine |
 
 The DOM-dependent suites need jsdom; if it is not installed they skip
 themselves, so `npm test` stays green in a bare checkout. `tests/helpers/dom.mjs`
