@@ -28,7 +28,7 @@ export class Modals {
     this.root.classList.add('hidden');
     this.current = null;
     this._dialogue = null;
-    if (this.game.state?.location?.mode === 'space') this.game.input.requestPointerLock();
+    this.game.tryLockPointer?.();
   }
 
   isOpen() {
@@ -54,6 +54,7 @@ export class Modals {
       for (const c of choices) {
         const btn = h('button', 'choice');
         btn.append(h('span', 'arrow', '▸'), h('span', null, c.text));
+        if (c.hint) btn.appendChild(h('div', 'card-sub', c.hint));
         if (c.disabled) btn.disabled = true;
         btn.onclick = () => c.onClick?.();
         foot.appendChild(btn);
@@ -89,6 +90,7 @@ export class Modals {
     }
     const choices = (node.options ?? []).map((opt, i) => ({
       text: this.i18n.content('dialogue', `${d.civId}.${d.nodeId}`, opt.text, `option.${i}`),
+      hint: this._dialogueHint(opt.effects),
       disabled: !this._optionAvailable(opt, civ),
       onClick: () => {
         if (opt.effects) this._applyDialogueEffects(opt.effects, d.civId);
@@ -108,6 +110,28 @@ export class Modals {
       choices,
       rerender: () => this._renderDialogue(),
     });
+  }
+
+  /** Cultural insight previews mechanical consequences of a dialogue choice. */
+  _dialogueHint(effects) {
+    if (!effects || !this.state.tech.capabilities().includes('culturalInsight')) return null;
+    const T = (k, v) => this.i18n.t(k, v);
+    const parts = [];
+    if (typeof effects.reputation === 'number' && effects.reputation !== 0) {
+      parts.push(T('dialogue.hintRep', { n: `${effects.reputation > 0 ? '+' : ''}${effects.reputation}` }));
+    }
+    if (typeof effects.credits === 'number' && effects.credits !== 0) {
+      parts.push(T('missions.rewardCredits', { n: `${effects.credits > 0 ? '+' : ''}${effects.credits}` }));
+    }
+    if (typeof effects.research === 'number' && effects.research !== 0) {
+      parts.push(T('missions.rewardResearch', { n: effects.research }));
+    }
+    if (effects.quest) parts.push(T('dialogue.hintQuest'));
+    if (effects.resources && typeof effects.resources === 'object') {
+      const qty = Object.values(effects.resources).reduce((a, b) => a + (Number(b) || 0), 0);
+      if (qty) parts.push(T('dialogue.hintItems', { n: qty }));
+    }
+    return parts.length ? parts.join(' · ') : null;
   }
 
   _optionAvailable(opt, civ) {

@@ -18,6 +18,7 @@ export class MainMenu {
     this.boxHelp = document.getElementById('menu-help');
     this.seedInput = document.getElementById('seed-input');
     document.getElementById('btn-new-game').onclick = () => this.newGame();
+    document.getElementById('btn-resume-flight')?.addEventListener('click', () => this.game.resumeFromMenu());
     document.getElementById('btn-continue').onclick = () => this.continueGame();
     document.getElementById('btn-load').onclick = () => this.showSaves();
     document.getElementById('btn-help').onclick = () => this.showHelp();
@@ -68,7 +69,13 @@ export class MainMenu {
   }
 
   show() {
+    this.game.input?.exitPointerLock?.();
     this.root.classList.remove('hidden');
+    const resumeBtn = document.getElementById('btn-resume-flight');
+    if (resumeBtn) {
+      resumeBtn.classList.toggle('hidden', !this.game.state);
+      resumeBtn.textContent = this.i18n.t('menu.backToFlight');
+    }
     this._renderBriefing();
     this.showMain();
     this._refreshContinue();

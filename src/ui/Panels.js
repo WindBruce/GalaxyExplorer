@@ -118,7 +118,10 @@ export class Panels {
     this.root.innerHTML = '';
     this.root.classList.add('hidden');
     this.current = null;
-    if (!silent) this.onClose?.();
+    if (!silent) {
+      this.onClose?.();
+      this.game.tryLockPointer?.();
+    }
   }
 
   _frame(title, subtitle) {
@@ -305,7 +308,7 @@ export class Panels {
         value: (price * item.qty).toLocaleString(),
       })));
       const actions = h('div', 'btn-row');
-      const sellAll = h('button', 'btn small primary', T('cargo.sellAll', { n: (price * item.qty * 0.8).toLocaleString() }));
+      const sellAll = h('button', 'btn small primary', T('cargo.sellAll', { n: state.resources.sellPrice(item.id, item.qty, civId).toLocaleString() }));
       sellAll.onclick = () => {
         const res = state.resources.sell(item.id, item.qty, civId);
         this.game.ui.notify(T('notify.sold'), `${this.res(item.id)} x${res.price ? Math.round(res.price / Math.max(1, price * 0.8)) : 0} for ${T('missions.rewardCredits', { n: res.price?.toLocaleString() })}`, 'good');
@@ -718,6 +721,24 @@ export class Panels {
       sec.appendChild(c);
     }
     body.appendChild(sec);
+
+    if (state.resources.hasMarketIntel()) {
+      const intel = state.resources.marketComparison().filter((r) => r.bestBuy && r.bestSell);
+      if (intel.length) {
+        const ms = h('div', 'panel-section');
+        ms.appendChild(h('h3', null, T('civs.marketIntel')));
+        for (const r of intel) {
+          ms.appendChild(card(
+            this.res(r.id),
+            T('civs.marketLine', {
+              b: r.bestBuy.buy, bn: this.civName(r.bestBuy.civId),
+              s: r.bestSell.sell, sn: this.civName(r.bestSell.civId),
+            })
+          ));
+        }
+        body.appendChild(ms);
+      }
+    }
 
     const ext = h('div', 'panel-section');
     ext.appendChild(h('h3', null, T('civs.extinct')));

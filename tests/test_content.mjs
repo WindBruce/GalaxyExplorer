@@ -11,6 +11,9 @@ import { fileURLToPath } from 'node:url';
 import { loadAllData } from '../src/core/DataLoader.js';
 import { GameState } from '../src/sim/GameState.js';
 import { DEFAULT_LOADOUT } from '../src/sim/ShipSystem.js';
+import { createGalaxy } from '../src/world/GalaxyGenerator.js';
+import { Modals } from '../src/ui/Modals.js';
+import { farsightFilterAvailable } from '../src/render/GalaxyMapScene.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -320,7 +323,15 @@ const MODULE_STAT_PROBES = {
   burnEfficiency: (s) => -s.shipSystem.jumpFuelCost(400),
   jumpRange: (s) => s.shipSystem.stats.jumpRange,
   jumpEfficiency: (s) => -s.shipSystem.jumpFuelCost(400),
-  chargeTime: (s) => s.shipSystem.stats.chargeTime,
+  chargeTime: (s) => {
+    s.ship.fuel = 1000;
+    s.galaxy = { distanceLy: () => 20 };
+    s.location.systemId = 'origin';
+    const r = s.ftl.beginJump('dest');
+    const dur = s.ftl._chargeDuration;
+    s.ftl.cancelJump();
+    return r.ok ? dur : 0;
+  },
   output: (s) => s.shipSystem.stats.powerOutput,
   shield: (s) => s.ship.maxShield,
   regen: {
@@ -360,9 +371,7 @@ const MODULE_STAT_PROBES = {
 };
 
 /** Module stats whose gameplay consumer is scheduled in a later roadmap slice. */
-const PENDING_MODULE_STAT_CONSUMPTION = {
-  chargeTime: 'Phase 1.4 jump charge (docs/roadmap.md#14-jump-charge-chargetime)',
-};
+const PENDING_MODULE_STAT_CONSUMPTION = {};
 
 function probeFor(slot, rawKey) {
   const entry = MODULE_STAT_PROBES[rawKey];
@@ -408,9 +417,8 @@ export function auditModuleStatConsumption(modulesPack, baseData) {
 test('every module stat key is recognised by recompute and consumed by gameplay', async () => {
   const data = await loadAllData();
   const modulesPack = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/shipModules.json'), 'utf8'));
-  assert.deepEqual(Object.keys(PENDING_MODULE_STAT_CONSUMPTION), ['chargeTime'],
-    'pending consumption whitelist only holds Phase 1.4 chargeTime');
-  assert.equal(typeof MODULE_STAT_PROBES.chargeTime, 'function');
+  assert.deepEqual(Object.keys(PENDING_MODULE_STAT_CONSUMPTION), [],
+    'pending consumption whitelist must be empty: every module stat is consumed');
 
   const failures = auditModuleStatConsumption(modulesPack, data);
   assert.deepEqual(failures, [], `dead module stats:\n${failures.join('\n')}`);
@@ -420,4 +428,188 @@ test('every module stat key is recognised by recompute and consumed by gameplay'
   poisoned.engine[0].stats.deadTestStat = 5;
   const poisonedFailures = auditModuleStatConsumption(poisoned, data);
   assert.ok(poisonedFailures.some((f) => f.startsWith('engine:deadTestStat')), 'guard rejects an injected dead stat key');
+});
+
+// ---- Phase 1.2 / 1.3: skill bonuses and tech capabilities --------------------
+
+const PROBE_GALAXY = createGalaxy('cap-probe-seed', dataCacheProbeRegions());
+function dataCacheProbeRegions() {
+  const raw = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/regions.json'), 'utf8'));
+  return raw.regions ?? raw;
+}
+
+const REP_DELTA_OUT = (state) => {
+  const cid = state.civs.all()[0].id;
+  const r0 = state.civs.get(cid).reputation;
+  state.civs.adjustReputation(cid, 0.05);
+  return state.civs.get(cid).reputation - r0;
+};
+
+const SKILL_BONUS_PROBES = {
+  research: (s) => s.shipSystem.stats.research,
+  repair: (s) => s.shipSystem.stats.hullRegen,
+  powerEfficiency: (s) => -s.shipSystem.stats.powerDraw,
+  miningYield: MINING_YIELD_OUT,
+  analysis: (s) => s.shipSystem.stats.analysis,
+  translation: (s) => s.shipSystem.stats.translation,
+  combat: FIRE_DAMAGE_OUT,
+  hazardResist: (s) => -(5 * 9 - s.shipSystem.stats.hazardResist * 2.2),
+  tradePrice: (s) => {
+    const cid = s.civs.all()[0].id;
+    const rid = Object.entries(s.data.resources).sort((a, b) => (b[1].value ?? 0) - (a[1].value ?? 0))[0][0];
+    return -s.resources.buyPrice(rid, 1, cid);
+  },
+  scanSpeed: (s) => 1 / s.shipSystem.scanDuration(),
+  xp: (s) => { s.xpForLevel = () => 1e9; const b = s.player.xp; s.addXp(100); return s.player.xp - b; },
+  fuelSaving: (s) => -s.shipSystem.jumpFuelCost(400),
+  salvage: (s) => {
+    s.ship.cargoCapacity = 1e6;
+    s.combat.wrecks = [{ id: 'w_s', resource: 'iron', qty: 20, position: { x: 0, y: 0, z: 0 } }];
+    return s.combat.salvageWreck('w_s').qty;
+  },
+  evidenceChance: (s) => {
+    s.archaeology.analysisChance = () => 0;
+    const def = [...s.archaeology.catalog].sort((a, b) => (b.supports?.length ?? 0) - (a.supports?.length ?? 0))[0];
+    let ev = 0;
+    for (let i = 0; i < 40; i++) {
+      const inst = s.archaeology.collect(def.id, 'sys', `site${i}`);
+      ev += s.archaeology.analyze(inst.uid).evidence.length;
+    }
+    return ev;
+  },
+  anomalyResearch: ANOMALY_RESEARCH_OUT,
+  diplomacy: REP_DELTA_OUT,
+  xenobiology: LIFE_SCAN_XP_OUT,
+  aiAssist: ANALYZE_RESEARCH_OUT,
+};
+
+const TECH_CAP_PROBES = {
+  fastLearning: (s) => s.shipSystem.stats.research,
+  gateConstruction: (s) => s.shipSystem.stats.jumpRange,
+  burstFire: (s) => s.shipSystem.burstShotsPerTrigger(),
+  quantumScanning: (s) => s.shipSystem.stats.scanRange,
+  probabilityWeapons: (s) => {
+    s.galaxy = PROBE_GALAXY;
+    s.ship.modules.weapon = 'wpn_laser';
+    s.shipSystem.recompute();
+    s.location.position = { x: 0, y: 0, z: 0 };
+    const foe = { id: 'critD', hp: 1e9, maxHp: 1e9, shield: 0, position: { x: 0, y: 0, z: -10 } };
+    let sum = 0;
+    for (let i = 0; i < 60; i++) {
+      s.combat.hostiles = [foe];
+      s.clock.stardate += 0.37;
+      sum += s.combat.playerFire(foe.id).damage;
+    }
+    return sum;
+  },
+  precisionDating: (s) => {
+    const def = s.archaeology.catalog.find((d) => d.tier >= 3) ?? s.archaeology.catalog[0];
+    s.shipSystem.stats.analysis = 1;
+    s.shipSystem.stats.translation = 1;
+    return s.archaeology.analysisChance(def);
+  },
+  matterRelay: (s) => {
+    s.galaxy = PROBE_GALAXY;
+    s.location.systemId = PROBE_GALAXY.homeSystemId;
+    s.ship.fuel = 1;
+    s.shipSystem.stats.jumpRange = 1e6;
+    const target = PROBE_GALAXY.systemsWithinLy(s.location.systemId, 1e9)
+      .filter((e) => e.distanceLy > 1).sort((a, b) => a.distanceLy - b.distanceLy)[0]?.system.id;
+    return target && s.ftl.canJump(s.location.systemId, target).ok ? 1 : 0;
+  },
+  gravityModelling: (s) => s.shipSystem.landingRangeFactor(),
+  farsight: (s) => (farsightFilterAvailable(s.tech.capabilities()) ? 1 : 0),
+  diplomacy: REP_DELTA_OUT,
+  culturalInsight: (s) => {
+    const hint = Modals.prototype._dialogueHint.call(
+      { state: s, i18n: { t: (k, v) => k + JSON.stringify(v) } },
+      { quest: 'q_firstSurvey', reputation: 2 }
+    );
+    return hint ? hint.length : 0;
+  },
+  trade: (s) => -s.resources.buyPrice('iron', 10, s.civs.all()[0].id),
+  espionage: (s) => (s.resources.hasMarketIntel() ? 1 : 0),
+  xenotechIntegration: (s) => {
+    s.ship.modules.ftl = 'ftl_ancient';
+    s.shipSystem.recompute();
+    return -s.shipSystem.stats.powerDraw;
+  },
+  xenobiology: LIFE_SCAN_XP_OUT,
+};
+
+export function auditSkillBonuses(skillsPack, baseData) {
+  const failures = [];
+  const keys = new Set();
+  for (const [id, node] of Object.entries(skillsPack)) {
+    if (id.startsWith('_')) continue;
+    for (const k of Object.keys(node.effects?.bonuses ?? {})) keys.add(k);
+  }
+  for (const k of Object.keys(SKILL_BONUS_PROBES)) {
+    if (!keys.has(k)) failures.push(`probe for ${k} not present in skills.json`);
+  }
+  for (const k of keys) {
+    const skillId = Object.keys(skillsPack).find(
+      (id) => !id.startsWith('_') && skillsPack[id].effects?.bonuses?.[k] !== undefined
+    );
+    const probe = SKILL_BONUS_PROBES[k];
+    if (!probe) { failures.push(`skill bonus ${k} has no consumer probe`); continue; }
+    const run = (ids) => {
+      const st = new GameState(baseData);
+      st.ship.modules = { ...DEFAULT_LOADOUT, weapon: 'wpn_laser' };
+      st.player.skills = [...ids];
+      st.shipSystem.recompute();
+      return probe(st);
+    };
+    const a = run([]);
+    const b = run([skillId]);
+    if (!Number.isFinite(a) || !Number.isFinite(b) || !(b > a + 1e-9)) {
+      failures.push(`skill bonus ${k} (${skillId}) unconsumed: ${a} -> ${b}`);
+    }
+  }
+  return failures;
+}
+
+export function auditTechCapabilities(techsPack, baseData) {
+  const failures = [];
+  const caps = new Set();
+  for (const [id, t] of Object.entries(techsPack)) {
+    if (id.startsWith('_')) continue;
+    for (const c of t.unlocks?.capabilities ?? []) caps.add(c);
+  }
+  for (const c of caps) {
+    const probe = TECH_CAP_PROBES[c];
+    if (!probe) { failures.push(`tech capability ${c} has no consumer probe`); continue; }
+    const run = (hasCap) => {
+      const st = new GameState(baseData);
+      st.ship.modules = { ...DEFAULT_LOADOUT, weapon: 'wpn_laser' };
+      if (hasCap) st.techCapabilities.push(c);
+      st.shipSystem.recompute();
+      return probe(st);
+    };
+    const a = run(false);
+    const b = run(true);
+    if (!Number.isFinite(a) || !Number.isFinite(b) || !(b > a + 1e-9)) {
+      failures.push(`tech capability ${c} unconsumed: ${a} -> ${b}`);
+    }
+  }
+  return failures;
+}
+
+test('every skill bonus key is consumed with zero pending lists', async () => {
+  const data = await loadAllData();
+  const skills = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/skills.json'), 'utf8'));
+  assert.deepEqual(auditSkillBonuses(skills, data), []);
+  const poisoned = structuredClone(skills);
+  const firstId = Object.keys(poisoned).find((id) => !id.startsWith('_'));
+  poisoned[firstId].effects = { ...(poisoned[firstId].effects ?? {}), bonuses: { ...(poisoned[firstId].effects?.bonuses ?? {}), deadBonusKey: 1 } };
+  assert.ok(auditSkillBonuses(poisoned, data).some((f) => f.includes('deadBonusKey')));
+});
+
+test('every technology capability is consumed with zero pending lists', async () => {
+  const data = await loadAllData();
+  const techs = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/technologies.json'), 'utf8'));
+  assert.deepEqual(auditTechCapabilities(techs, data), []);
+  const poisoned = structuredClone(techs);
+  poisoned.energy_cell.unlocks.capabilities.push('deadCapabilityKey');
+  assert.ok(auditTechCapabilities(poisoned, data).some((f) => f.includes('deadCapabilityKey')));
 });

@@ -81,9 +81,19 @@ export class ResourceSystem {
     return Math.max(1, Math.round(def.value * mult));
   }
 
+  buyPrice(id, qty, civId) {
+    const mult = this.state.tech.capabilities().includes('trade') ? 0.95 : 1;
+    return Math.round(this.price(id, civId) * qty * mult);
+  }
+
+  sellPrice(id, qty, civId) {
+    const mult = 0.8 * (this.state.tech.capabilities().includes('trade') ? 1.08 : 1);
+    return Math.round(this.price(id, civId) * qty * mult);
+  }
+
   /** Buy from a civilisation market. */
   buy(id, qty, civId) {
-    const price = this.price(id, civId) * qty;
+    const price = this.buyPrice(id, qty, civId);
     if (this.state.player.credits < price) {
       return { ok: false, reason: 'Not enough credits', reasonKey: 'ftl.notEnoughCredits' };
     }
@@ -98,10 +108,26 @@ export class ResourceSystem {
     const have = this.amount(id);
     const amount = Math.min(have, qty);
     if (amount <= 0) return { ok: false, reason: 'Nothing to sell', reasonKey: 'sim.nothingToSell' };
-    const price = Math.round(this.price(id, civId) * amount * 0.8);
+    const price = this.sellPrice(id, amount, civId);
     this.state.player.credits += price;
     this.remove(id, amount);
     return { ok: true, price };
+  }
+
+  hasMarketIntel() {
+    return this.state.tech.capabilities().includes('espionage');
+  }
+
+  /** Live buy/sell comparison per resource across discovered civilisations (espionage). */
+  marketComparison(resourceIds = null) {
+    const civs = this.state.civs.discovered();
+    const ids = (resourceIds ?? Object.keys(this.state.data.resources).filter((k) => !k.startsWith('_'))).slice(0, 5);
+    return ids.map((id) => {
+      const rows = civs.map((c) => ({ civId: c.id, buy: this.buyPrice(id, 1, c.id), sell: this.sellPrice(id, 1, c.id) }));
+      const bestBuy = rows.reduce((a, b) => (!a || b.buy < a.buy ? b : a), null);
+      const bestSell = rows.reduce((a, b) => (!a || b.sell > a.sell ? b : a), null);
+      return { id, rows, bestBuy, bestSell };
+    });
   }
 
   /** Apply a mining strike. Returns what was extracted. */

@@ -91,7 +91,6 @@ export class TechSystem {
     this.completed.push(id);
     this._applyUnlocks(tech);
     this.state.bus.emit('tech:researched', { id, name: tech.name });
-    this.state.archaeology.onTechResearched(id);
     return { ok: true, tech: { ...tech, id }, techId: id };
   }
 

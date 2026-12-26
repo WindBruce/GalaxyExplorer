@@ -12,6 +12,9 @@ export class FTLSystem {
 
   /** Can we jump from -> to? Returns a detailed result for the UI. */
   canJump(fromId, toId) {
+    if (this.jumping) {
+      return { ok: false, reason: 'Jump charging in progress', reasonKey: 'ftl.jumpCharging', distanceLy: 0, fuelCost: 0 };
+    }
     const galaxy = this.state.galaxy;
     const shipSystem = this.state.shipSystem;
     if (fromId === toId) return { ok: false, reason: 'Already there', reasonKey: 'ftl.alreadyThere' };
@@ -20,27 +23,33 @@ export class FTLSystem {
     const range = shipSystem.stats.jumpRange;
     const cost = shipSystem.jumpFuelCost(distance);
     const inRange = distance <= range;
+    const relay = this.state.tech.capabilities().includes('matterRelay');
+    const fuelLack = this.state.ship.fuel < cost && !relay;
+    const ok = inRange && !fuelLack && !this.state.ship.destroyed;
+    const relayUsed = inRange && ok && this.state.ship.fuel < cost;
     const result = {
-      ok: inRange && this.state.ship.fuel >= cost && !this.state.ship.destroyed,
-      reason: !inRange
-        ? `Out of range (${Math.round(distance)} ly / ${Math.round(range)} ly)`
-        : this.state.ship.fuel < cost
-          ? `Insufficient fuel (${cost} needed, ${Math.floor(this.state.ship.fuel)} available)`
-          : this.state.ship.destroyed ? 'Ship destroyed' : null,
+      ok,
+      reason: !ok
+        ? (!inRange
+          ? `Out of range (${Math.round(distance)} ly / ${Math.round(range)} ly)`
+          : fuelLack
+            ? `Insufficient fuel (${cost} needed, ${Math.floor(this.state.ship.fuel)} available)`
+            : this.state.ship.destroyed ? 'Ship destroyed' : null)
+        : null,
       // Machine-readable mirror of `reason`, so the UI can localise it.
-      reasonKey: !inRange
-        ? 'ftl.outOfRange'
-        : this.state.ship.fuel < cost
-          ? 'ftl.noFuel'
-          : this.state.ship.destroyed ? 'ftl.destroyed' : null,
+      reasonKey: !ok
+        ? (!inRange ? 'ftl.outOfRange' : fuelLack ? 'ftl.noFuel' : this.state.ship.destroyed ? 'ftl.destroyed' : null)
+        : null,
       reasonVars: !inRange
         ? { d: Math.round(distance), r: Math.round(range) }
-        : this.state.ship.fuel < cost
+        : fuelLack
           ? { need: cost, have: Math.floor(this.state.ship.fuel) }
           : {},
       distanceLy: distance,
       fuelCost: cost,
       inRange,
+      matterRelay: relayUsed,
+      fuelDeficit: relayUsed ? Math.max(0, cost - Math.floor(this.state.ship.fuel)) : 0,
       chargeTime: shipSystem.stats.chargeTime,
       fromId,
       toId,
@@ -48,22 +57,68 @@ export class FTLSystem {
     return result;
   }
 
-  /** Execute a jump (immediate; the visual charge is handled by the state). */
+  /** Begin charging an FTL jump (fuel paid up front; refunded on cancel). */
   jump(toId) {
+    return this.beginJump(toId);
+  }
+
+  beginJump(toId) {
+    if (this.jumping) return { ok: false, reason: 'Jump charging in progress', reasonKey: 'ftl.jumpCharging' };
     const fromId = this.state.location.systemId;
     const check = this.canJump(fromId, toId);
     if (!check.ok) return check;
-    this.state.ship.fuel -= check.fuelCost;
+    const fuelSpent = Math.min(this.state.ship.fuel, check.fuelCost);
+    this.state.ship.fuel -= fuelSpent;
+    this._fuelSpent = fuelSpent;
+    this._chargeDuration = Math.max(0.05, check.chargeTime || this.state.shipSystem.stats.chargeTime || 6);
+    this._chargeTarget = toId;
     this.lastJump = check;
     this.jumping = true;
     this.jumpProgress = 0;
-    this.state.bus.emit('ftl:start', check);
-    return check;
+    this.state.bus.emit('ftl:start', { ...check, fuelSpent });
+    return { ...check, fuelSpent };
+  }
+
+  /** Advance an active jump charge by dt seconds; arrives when it reaches 1. */
+  updateCharge(dt) {
+    if (!this.jumping || !this._chargeTarget) return { done: false, progress: 0 };
+    this.jumpProgress = Math.min(1, this.jumpProgress + Math.max(0, dt) / this._chargeDuration);
+    if (this.jumpProgress < 1) return { done: false, progress: this.jumpProgress };
+    const targetId = this._chargeTarget;
+    const check = this.lastJump;
+    this.arrive(targetId);
+    return { done: true, progress: 1, systemId: targetId, check };
+  }
+
+  /** Cancel an in-progress charge and refund the fuel spent up front. */
+  cancelJump({ refund = true } = {}) {
+    if (!this.jumping) return false;
+    const spent = this._fuelSpent ?? 0;
+    if (refund && spent > 0) {
+      this.state.ship.fuel = Math.min(this.state.ship.maxFuel, this.state.ship.fuel + spent);
+    }
+    this.resetCharge();
+    this.state.bus.emit('ftl:cancelled', { refunded: refund && spent > 0 });
+    return true;
+  }
+
+  /** Reset transient charge state without touching fuel (load / new game). */
+  resetCharge() {
+    this.jumping = false;
+    this.jumpProgress = 0;
+    this._chargeTarget = null;
+    this._chargeDuration = 0;
+    this._fuelSpent = 0;
   }
 
   /** Called when the jump animation completes. */
   arrive(systemId) {
-    this.jumping = false;
+    if (this.lastJump?.matterRelay && this.lastJump.fuelDeficit > 0) {
+      // Emergency matter relay: hull absorbs the missing fuel energy.
+      this.state.ship.hull = Math.max(1, this.state.ship.hull - this.lastJump.fuelDeficit);
+      this.state.bus.emit('ship:hullDamage', { amount: this.lastJump.fuelDeficit, source: 'matterRelay' });
+    }
+    this.resetCharge();
     this.state.location.systemId = systemId;
     const system = this.state.galaxy.getSystem(systemId);
     this.state.location.system = system;

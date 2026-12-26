@@ -170,6 +170,31 @@ test('weapon fire cooldown uses fireRate and out-of-range hostiles block firing 
   }
 });
 
+test('burstFire technology fires a three-bolt volley per trigger pull', async (t) => {
+  if (!(await loadJsdom())) return t.skip('jsdom unavailable');
+  const { game, state, dom } = await boot();
+  try {
+    state.ship.modules.weapon = 'wpn_laser';
+    state.shipSystem.recompute();
+    const space = game.states.current;
+    game.input.buttons.clear();
+    space._fireWeapon();
+    assert.equal(space.bolts.length, 1);
+    run(space, 0.2);
+    assert.equal(space.bolts.length, 1, 'single shot without burstFire tech');
+
+    space.bolts = [];
+    state.tech.unlockFromArtifact('energy_cell');
+    space.fireCooldown = 0;
+    space._fireWeapon();
+    assert.equal(space.bolts.length, 1, 'first volley bolt spawned immediately');
+    run(space, 0.2);
+    assert.equal(space.bolts.length, 3, 'remaining two burst bolts fired within 0.2s');
+  } finally {
+    dom.restore();
+  }
+});
+
 test('docking at a station opens services and refuelling costs credits', async (t) => {
   if (!(await loadJsdom())) return t.skip('jsdom unavailable');
   const { game, state, dom } = await boot();

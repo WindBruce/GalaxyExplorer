@@ -90,6 +90,13 @@
         <button id="map-filter-visited" class="btn small" data-i18n="map.filterVisited">VISITED</button>
         <button id="map-filter-jumpable" class="btn small" data-i18n="map.filterJump">IN RANGE</button>
         <button id="map-filter-bookmarked" class="btn small" data-i18n="map.filterPin">PINS</button>
+        <button id="map-filter-farsight" class="btn small hidden" data-i18n="map.filterFarsight">SIGNALS</button>
+      </div>
+      <div id="map-charge" class="hidden" style="margin-top:8px">
+        <div id="map-charge-label" class="card-sub"></div>
+        <div style="height:6px;background:#142536;border:1px solid #29465f;border-radius:3px;overflow:hidden;margin-top:4px">
+          <div id="map-charge-fill" style="height:100%;width:0;background:#4fd1ff"></div>
+        </div>
       </div>
     </div>
     <div id="map-help" class="dim" data-i18n="map.help">Drag to orbit · Wheel to zoom · Click a star to select · F focus · R reset</div>
@@ -102,6 +109,7 @@
       <h1 class="game-title">GALAXY<span>EXPLORER</span></h1>
       <div class="game-tagline" data-i18n="app.tagline">The galaxy was old before you arrived. Reconstruct what it forgot.</div>
       <div class="menu-box" id="menu-main">
+        <button class="btn primary big hidden" id="btn-resume-flight" data-i18n="menu.backToFlight">RESUME FLIGHT</button>
         <button class="btn primary big" id="btn-new-game" data-i18n="menu.new">NEW EXPEDITION</button>
         <button class="btn big" id="btn-continue" data-i18n="menu.continue">CONTINUE</button>
         <button class="btn big" id="btn-load" data-i18n="menu.load">LOAD SAVE</button>

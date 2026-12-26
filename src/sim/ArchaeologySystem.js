@@ -92,7 +92,8 @@ export class ArchaeologySystem {
     const base = 0.35 + (stats.analysis - 1) * 0.25 + (stats.translation - 1) * 0.12 + aiBonus;
     const tierPenalty = (artifactDef.tier - 1) * 0.06;
     const bonus = (skill.bonuses?.analysis ?? 0) * 0.3 + (skill.bonuses?.translation ?? 0) * 0.2;
-    return Math.max(0.05, Math.min(0.98, base + bonus - tierPenalty));
+    const dating = this.state.tech.capabilities().includes('precisionDating') ? 0.15 : 0;
+    return Math.max(0.05, Math.min(0.98, base + bonus + dating - tierPenalty));
   }
 
   /** Batch analysis requires an analytical AI core (beyond Basic Ship Intelligence). */
@@ -142,7 +143,8 @@ export class ArchaeologySystem {
     instance.analyzedAt = this.state.clock.stardate;
 
     const stats = this.state.shipSystem.stats;
-    const automationYield = 1 + Math.max(0, (stats.automation ?? 0) - 1) * 0.08;
+    const automationYield = (1 + Math.max(0, (stats.automation ?? 0) - 1) * 0.08)
+      * (1 + Math.max(0, (stats.aiAssist ?? 1) - 1) * 0.1);
     const researchGain = Math.round((def.tier * 90 + 60) * stats.research * automationYield);
     this.state.research.points += researchGain;
     this.state.addXp(def.tier * 120 + 80);
@@ -152,7 +154,15 @@ export class ArchaeologySystem {
     let newEvents = [];
     let confirmedEvents = [];
 
-    if (success) {
+    // Failed translation can still yield a hypothesis with the evidenceChance skill.
+    const evidenceChance = this.state.skills.getEffects().bonuses?.evidenceChance ?? 0;
+    let partial = false;
+    if (!success && evidenceChance > 0) {
+      const seed = instance.uid.split('').reduce((acc, ch) => (acc * 31 + ch.charCodeAt(0)) >>> 0, 7);
+      partial = new Rng(seed ^ 0x5eed).chance(evidenceChance);
+    }
+
+    if (success || partial) {
       for (const evId of def.supports ?? []) {
         if (!this.eventEvidence[evId]) this.eventEvidence[evId] = new Set();
         const alreadyHad = this.eventEvidence[evId].has(def.id);
@@ -177,7 +187,7 @@ export class ArchaeologySystem {
         this.state.research.points += 250;
       }
 
-      if (def.techTag) {
+      if (success && def.techTag) {
         // techTag matches a technology's `requiresArtifact`; the technology is
         // reconstructed rather than researched.
         const techId = this.state.tech.techForArtifactTag(def.techTag);
@@ -190,7 +200,7 @@ export class ArchaeologySystem {
 
     // Update the archive record with findings.
     this.state.archive.add('artifact', def.id, {
-      summary: success ? def.evidenceText : `Partial reading only: ${def.desc} The inscription resists full translation.`,
+      summary: (success || partial) ? def.evidenceText : `Partial reading only: ${def.desc} The inscription resists full translation.`,
       meta: { type: def.type, civTag: def.civTag, era: def.era, analyzed: true, translated: success },
     });
 
@@ -201,6 +211,7 @@ export class ArchaeologySystem {
       type: def.type,
       civTag: def.civTag,
       success,
+      hypothesis: partial,
       evidence,
       newEvents,
       confirmedEvents,
@@ -211,6 +222,7 @@ export class ArchaeologySystem {
     return {
       ok: true,
       success,
+      hypothesis: partial,
       artifact: def,
       evidence,
       newEvents,
@@ -303,11 +315,6 @@ export class ArchaeologySystem {
       });
     }
     return out;
-  }
-
-  onTechResearched(techId) {
-    // Some conventional techs also advance the archaeological record.
-    if (techId === 'q_chrono') this.state.bus.emit('archaeology:capability', { capability: 'precisionDating' });
   }
 
   /** Forget every collected artifact, every piece of evidence and every event. */

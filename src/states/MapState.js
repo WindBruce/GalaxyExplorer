@@ -44,6 +44,14 @@ export class MapState {
   }
 
   exit() {
+    const state = this.game.state;
+    if (state?.ftl?.cancelJump()) {
+      this.game.ui.notify(
+        this.game.i18n.t('ftl.jumpCancelled'),
+        this.game.i18n.t('ftl.jumpCancelledBody', { n: state.ftl.lastJump?.fuelCost ?? 0 }),
+        'warn'
+      );
+    }
     if (this.scene) {
       this.scene.unbind();
       this.game.scene.remove(this.scene.root);
@@ -52,25 +60,34 @@ export class MapState {
     this.game.ui.hud.show();
   }
 
-  /** Jump to the selected system if possible. */
+  /** Begin charging a jump to the selected system; arrival happens after chargeTime. */
   jump() {
     const game = this.game;
     const state = game.state;
     const targetId = this.selectedId;
-    const check = state.ftl.canJump(state.location.systemId, targetId);
-    if (!check.ok) {
+    const started = state.ftl.beginJump(targetId);
+    if (!started.ok) {
       game.ui.notify(
         game.i18n.t('state.jumpUnavailable'),
-        game.i18n.reason(check),
+        game.i18n.reason(started),
         'warn'
       );
       return false;
     }
-    state.ftl.jump(targetId);
+    game.ui.map?.updateJumpCharge?.(0, this._targetName(targetId));
+    return true;
+  }
+
+  _targetName(id) {
+    return this.game.state?.galaxy?.getSystem?.(id)?.name ?? id ?? '';
+  }
+
+  _completeJump(check, targetId) {
+    const game = this.game;
+    const state = game.state;
     state.stats.jumpsMade += 1;
     state.stats.distanceTravelledLy += check.distanceLy;
     state.addXp(100 + Math.round(check.distanceLy * 0.4));
-    state.ftl.arrive(targetId);
     game.ui.hideGalacticMap();
     game.states.change('space');
     game.ui.notify(
@@ -80,12 +97,20 @@ export class MapState {
       }),
       'ftl'
     );
-    return true;
   }
 
   update(dt) {
     const game = this.game;
     this.scene.update(dt);
+
+    if (game.state.ftl.jumping) {
+      const res = game.state.ftl.updateCharge(dt);
+      game.ui.map?.updateJumpCharge?.(res.progress, this._targetName(game.state.ftl.lastJump?.toId));
+      if (res.done) {
+        this._completeJump(res.check, res.systemId);
+        return;
+      }
+    }
 
     // Click to select (ignore drags).
     this.clickGuard -= dt;

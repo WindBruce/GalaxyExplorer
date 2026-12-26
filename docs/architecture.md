@@ -7,7 +7,7 @@ how it scales.
 
 ```
 npm start     # http://localhost:8080
-npm test      # 107 headless tests (simulation, content, UI, render, playthrough, roadmap)
+npm test      # 123 headless tests (simulation, content, UI, render, playthrough, roadmap)
 npm run check # node --check over every source file
 ```
 
@@ -264,11 +264,12 @@ simulation.
 | --- | --- |
 | `tests/test_simulation.mjs` | 31 tests: galaxy determinism, system variety, new-game invariants, module stats + gating, cargo limits, skills, research, artifact analysis → evidence → mystery stages, quests (incl. orphan-chain reachability), civ reputation/dialogue/markets, events, combat, FTL, save round trip |
 | `tests/test_module_stats.mjs` | 8 tests: recharge/hull regen, `*Assist` multipliers, drone/excavation cadence, burn efficiency, xenobiology/anomaly first-scan rewards, AI batch analysis, weapon range gate |
-| `tests/test_content.mjs` | 14 tests: every relative import resolves, every DOM id referenced by JS exists in `index.html`, all packs are well-formed, no dangling references, quest unlock BFS reachability and module-stat consumer audit (with poisoned-fixture controls) |
-| `tests/test_ui.mjs` | 13 tests: jsdom drives the real HUD, all nine panels, batch artefact analysis, dialogue, events, station/trade, analysis, galactic map and main menu |
+| `tests/test_phase1.mjs` | 10 tests: jump charge timing/cancel/refund/save safety, `evidenceChance` hypotheses, `precisionDating` age bands, `matterRelay`, `probabilityWeapons`, `overdrive`, `xenotechIntegration`, `trade`/`espionage` markets |
+| `tests/test_content.mjs` | 16 tests: every relative import resolves, every DOM id referenced by JS exists in `index.html`, all packs are well-formed, no dangling references, quest unlock BFS and zero-pending consumer audits for module stats, skill bonuses and tech capabilities |
+| `tests/test_ui.mjs` | 14 tests: jsdom drives the real HUD, all nine panels, batch artefact analysis, farsight/espionage/cultural-insight UI, dialogue, events, station/trade, analysis, galactic map and main menu |
 | `tests/test_scenes.mjs` | 8 tests: real Three.js scene construction, animation loops, controls, object factories |
-| `tests/test_boot.mjs` | 6 tests: constructs the real `Game` with only `WebGLRenderer` stubbed (`tests/helpers/three-stub.mjs`, installed via `node --import ./tests/helpers/register.mjs`) and drives boot -> new game -> flight -> save/load -> page-reload continue -> surface resume -> contained `enter()` failure |
-| `tests/test_playthrough.mjs` + `tests/test_gameplay.mjs` | 12 tests: fly → target → scan → map → jump → land → excavate → mine → fight → dock → save/load, through the real state machine |
+| `tests/test_boot.mjs` | 8 tests: constructs the real `Game` with only `WebGLRenderer` stubbed (`tests/helpers/three-stub.mjs`) and drives boot, new game, pointer-lock lifecycle across tutorial/pause/menu/map/modals, save/load, reload continue, surface resume and contained `enter()` failure |
+| `tests/test_playthrough.mjs` + `tests/test_gameplay.mjs` | 13 tests: fly → target → scan → map → charge-jump → land → excavate → mine → fight (incl. burst volley & range gate) → dock → save/load, through the real state machine |
 
 The DOM-dependent suites need jsdom; if it is not installed they skip
 themselves, so `npm test` stays green in a bare checkout. `tests/helpers/dom.mjs`

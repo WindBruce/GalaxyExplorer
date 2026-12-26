@@ -78,9 +78,12 @@ test('a full loop: fly, target, scan, land, excavate, jump, save', async (t) => 
     map.select(target.system.id);
     game.ui.map.updateSelection(target.system.id);
     const before = state.location.systemId;
-    assert.equal(map.jump(), true, 'jump executed');
-    assert.notEqual(state.location.systemId, before, 'moved to a new system');
-    assert.equal(states.currentName, 'space', 'jump returns to flight');
+    assert.equal(map.jump(), true, 'jump charge started');
+    assert.equal(state.location.systemId, before, 'origin system unchanged during jump charge');
+    assert.equal(states.currentName, 'map', 'map stays open during jump charge');
+    run(map, state.shipSystem.stats.chargeTime + 0.5);
+    assert.notEqual(state.location.systemId, before, 'moved to a new system after charging');
+    assert.equal(states.currentName, 'space', 'jump returns to flight after charging');
     assert.ok(state.ship.fuel < state.ship.maxFuel, 'fuel consumed by the jump');
 
     // Land on a planet.

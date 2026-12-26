@@ -3,6 +3,7 @@
  * controls. The 3D map itself lives in render/GalaxyMapScene.js.
  */
 import { summarizeSystem } from '../world/StarSystemGenerator.js';
+import { farsightFilterAvailable } from '../render/GalaxyMapScene.js';
 
 function h(tag, cls, text) {
   const e = document.createElement(tag);
@@ -37,7 +38,7 @@ export class GalacticMapUI {
       this.scene?.toggleBookmark(id);
       this.updateSelection(id);
     };
-    for (const key of ['visited', 'jumpable', 'bookmarked']) {
+    for (const key of ['visited', 'jumpable', 'bookmarked', 'farsight']) {
       const el = document.getElementById(`map-filter-${key}`);
       if (!el) continue;
       el.onclick = () => {
@@ -58,7 +59,33 @@ export class GalacticMapUI {
       r: this.game.state.galaxy.regionInfo().length,
     });
     this._buildLegend();
+    const farBtn = document.getElementById('map-filter-farsight');
+    if (farBtn) {
+      const hasFar = farsightFilterAvailable(this.game.state.tech.capabilities());
+      farBtn.classList.toggle('hidden', !hasFar);
+      farBtn.textContent = this.i18n.t('map.filterFarsight');
+      if (!hasFar) {
+        farBtn.classList.remove('primary');
+        if (mapScene?.filter?.farsight) mapScene.setFilter({ farsight: false });
+      }
+    }
+    if (!this.game.state.ftl.jumping) this.hideJumpCharge();
     this.updateSelection(mapState.selectedId);
+  }
+
+  updateJumpCharge(progress, targetName) {
+    const wrap = document.getElementById('map-charge');
+    if (!wrap) return;
+    wrap.classList.remove('hidden');
+    const pct = Math.max(0, Math.min(1, progress ?? 0));
+    const fill = document.getElementById('map-charge-fill');
+    if (fill) fill.style.width = `${Math.round(pct * 100)}%`;
+    const label = document.getElementById('map-charge-label');
+    if (label) label.textContent = this.i18n.t('map.chargeLabel', { name: targetName ?? '' });
+  }
+
+  hideJumpCharge() {
+    document.getElementById('map-charge')?.classList.add('hidden');
   }
 
   /** Rebuild the one-line dossier so it follows the active language. */
@@ -132,11 +159,14 @@ export class GalacticMapUI {
     document.getElementById('mi-stats').innerHTML = stats.map((s) => `<div>${s}</div>`).join('');
 
     const jumpBtn = document.getElementById('map-jump');
-    jumpBtn.disabled = !check.ok;
-    jumpBtn.textContent = here
-      ? this.i18n.t('map.current')
-      : check.ok
-        ? this.i18n.t('map.jump', { n: check.fuelCost })
-        : this.i18n.reason(check).toUpperCase();
+    const charging = !!this.game.state.ftl.jumping;
+    jumpBtn.disabled = !check.ok || charging;
+    jumpBtn.textContent = charging
+      ? this.i18n.t('map.charging', { p: Math.round((this.game.state.ftl.jumpProgress ?? 0) * 100) })
+      : here
+        ? this.i18n.t('map.current')
+        : check.ok
+          ? this.i18n.t('map.jump', { n: check.fuelCost })
+          : this.i18n.reason(check).toUpperCase();
   }
 }

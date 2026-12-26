@@ -6,7 +6,7 @@
 
 ```
 npm start     # http://localhost:8080
-npm test      # 107 个无头测试（模拟、内容、界面、渲染、通关）
+npm test      # 123 个无头测试（模拟、内容、界面、渲染、通关）
 npm run check # 对每个源文件执行 node --check
 ```
 
@@ -237,11 +237,12 @@ data/i18n/content/zh.json  内容包的叙述文本 -> 中文文本
 | --- | --- |
 | `tests/test_simulation.mjs` | 31 个测试：银河确定性、系统多样性、新游戏不变量、模块属性与门槛、货舱上限、技能、研究、遗物分析 → 证据 → 谜团阶段、任务（含孤儿任务链可达性）、文明声望 / 对话 / 市场、事件、战斗、跃迁、存档往返 |
 | `tests/test_module_stats.mjs` | 8 个测试：护盾与船体回复、`*Assist` 乘区、无人机与发掘节奏、引擎燃效、异星生物/异常首次扫描奖励、AI 批量分析、武器射程限制 |
-| `tests/test_content.mjs` | 14 个测试：每个相对 import 都能解析、JS 引用的每个 DOM id 都存在于 `index.html`、所有内容包格式良好、内容中无悬空引用、任务解锁 BFS 可达性与模块属性消费审计（含投毒夹具反向验证） |
-| `tests/test_ui.mjs` | 13 个测试：jsdom 驱动真实的 HUD、全部九个面板、批量文物分析、对话、事件、空间站 / 贸易、分析、银河地图与主菜单 |
+| `tests/test_phase1.mjs` | 10 个测试：跳跃蓄力计时 / 取消退款 / 存档安全、`evidenceChance` 假设证据、`precisionDating` 年龄带、`matterRelay`、暴击与超载推力、`xenotechIntegration`、`trade`/`espionage` 市场 |
+| `tests/test_content.mjs` | 16 个测试：每个相对 import 都能解析、JS 引用的每个 DOM id 都存在于 `index.html`、所有内容包格式良好、内容中无悬空引用、任务解锁 BFS 可达性，以及模块属性 / 技能 bonuses / 科技 capability 零豁免消费审计 |
+| `tests/test_ui.mjs` | 14 个测试：jsdom 驱动真实的 HUD、全部九个面板、批量文物分析、farsight / 间谍 / 文化洞察界面、对话、事件、空间站 / 贸易、分析、银河地图与主菜单 |
 | `tests/test_scenes.mjs` | 8 个测试：真实 Three.js 场景构建、动画循环、控制器、对象工厂 |
-| `tests/test_boot.mjs` | 6 个测试：仅替换 `WebGLRenderer`（`tests/helpers/three-stub.mjs`，通过 `node --import ./tests/helpers/register.mjs` 安装）来构造真实的 `Game`，并驱动 启动 → 新游戏 → 飞行 → 存档 / 读档 → 刷新页面继续 → 地表恢复 → 受控的 `enter()` 失败 |
-| `tests/test_playthrough.mjs` + `tests/test_gameplay.mjs` | 12 个测试：飞行 → 锁定 → 扫描 → 地图 → 跃迁 → 降落 → 发掘 → 采矿 → 战斗 → 对接 → 存档 / 读档，全部通过真实状态机 |
+| `tests/test_boot.mjs` | 8 个测试：仅替换 `WebGLRenderer` 构造真实的 `Game`，并驱动启动、新游戏、跨教程 / 暂停 / 菜单 / 星图 / 弹窗的鼠标指针锁定生命周期、读档、刷新继续、地表恢复与受控 `enter()` 失败 |
+| `tests/test_playthrough.mjs` + `tests/test_gameplay.mjs` | 13 个测试：飞行 → 锁定 → 扫描 → 地图 → 蓄力跃迁 → 降落 → 发掘 → 采矿 → 战斗（含点射与射程限制）→ 对接 → 存档 / 读档，全部通过真实状态机 |
 
 依赖 DOM 的套件需要 jsdom；若未安装它们会自行跳过，因此 `npm test` 在裸检出的环境中
 依然保持绿色。`tests/helpers/dom.mjs` 把 jsdom 安装为 Node 全局变量（不含

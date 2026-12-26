@@ -410,6 +410,50 @@ test('galactic map overlay shows the selected system and jump state', async (t) 
   }
 });
 
+test('farsight filter, cultural insight hints and espionage market panel appear with their techs', async (t) => {
+  if (!JSDOM) return t.skip('jsdom unavailable');
+  const { window, game, state, restore } = await makeUi();
+  try {
+    // Farsight filter button hidden without tech, visible and filterable with tech.
+    const mapState = { selectedId: state.location.systemId, jump() { return false; } };
+    game.ui.map.show(null, mapState);
+    const farBtn = window.document.getElementById('map-filter-farsight');
+    assert.ok(farBtn.classList.contains('hidden'), 'farsight filter hidden initially');
+    state.tech.unlockFromArtifact('spatial_farsight');
+    game.ui.map.show(null, mapState);
+    assert.ok(!farBtn.classList.contains('hidden'), 'farsight filter button shown with tech');
+    farBtn.click();
+    assert.equal(farBtn.classList.contains('primary'), true);
+    game.ui.map.hide();
+
+    // Espionage market comparison section in civilisations panel.
+    const panels = game.ui.panels;
+    panels.open('civs');
+    const findMarket = () => [...window.document.querySelectorAll('h3')].some((el) => /Live market comparison/.test(el.textContent));
+    assert.equal(findMarket(), false, 'no espionage market section without tech');
+    state.tech.unlockFromArtifact('civ_espionage');
+    for (const c of state.civs.all().slice(0, 3)) c.discovered = true;
+    panels.close(true);
+    panels.open('civs');
+    assert.equal(findMarket(), true, 'espionage market section rendered with tech');
+    panels.close(true);
+
+    // Cultural insight renders mechanical hints inside dialogue choice buttons.
+    const mods = game.ui.modals;
+    assert.equal(mods._dialogueHint({ reputation: 2 }), null, 'no hints without cultural insight');
+    state.tech.unlockFromArtifact('civ_culture');
+    const hint = mods._dialogueHint({ reputation: 2, quest: 'q_firstSurvey' });
+    assert.match(hint, /Rep \+2/);
+    assert.match(hint, /starts mission/);
+    mods.open({ title: 'Hint test', paragraphs: ['body'], choices: [{ text: 'Option', hint, onClick() {} }] });
+    const modalText = window.document.getElementById('modal-root')?.textContent ?? '';
+    mods.close();
+    assert.ok(modalText.includes('Rep +2'), 'hint rendered inside modal choice button');
+  } finally {
+    restore();
+  }
+});
+
 test('main menu new game, save slots and briefing render', async (t) => {
   if (!JSDOM) return t.skip('jsdom unavailable');
   const { window, game, restore } = await makeUi();

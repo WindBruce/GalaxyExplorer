@@ -149,6 +149,7 @@ export class GameState {
     this.quests.reset();
     this.events.reset();
     this.combat.reset();
+    this.ftl.resetCharge();
     this.shipSystem.recompute();
     return this;
   }
@@ -205,7 +206,8 @@ export class GameState {
   }
 
   addXp(amount) {
-    this.player.xp += Math.round(amount);
+    const xpBonus = this.skills?.getEffects().bonuses?.xp ?? 0;
+    this.player.xp += Math.max(0, Math.round(amount * (1 + xpBonus)));
     let leveled = false;
     while (this.player.xp >= this.xpForLevel(this.player.level)) {
       this.player.xp -= this.xpForLevel(this.player.level);
@@ -240,17 +242,29 @@ export class GameState {
     if (body && !body.scanned) {
       body.scanned = true;
       const stats = this.shipSystem.stats;
+      const caps = this.tech.capabilities();
+      const bonuses = this.skills.getEffects().bonuses ?? {};
+      const xenoCapBonus = kind === 'planet' && body.life && caps.includes('xenobiology') ? 30 : 0;
       const xenobiology = kind === 'planet' && body.life ? (stats.xenobiology ?? 1) : 0;
-      this.addXp(40 + Math.round(25 * xenobiology));
-      if (kind === 'anomaly' && (stats.anomalySense ?? 1) > 1) {
-        this.research.points += Math.round(25 * (stats.anomalySense - 1));
+      this.addXp(40 + Math.round(25 * xenobiology) + xenoCapBonus);
+      if (kind === 'anomaly') {
+        const base = 10 + 25 * Math.max(0, (stats.anomalySense ?? 1) - 1);
+        const mult = (1 + (bonuses.anomalyResearch ?? 0)) * (caps.includes('quantumScanning') ? 1.5 : 1);
+        this.research.points += Math.round(base * mult);
       }
       this.bus?.emit('scan:body', { bodyId: body.id, kind, name: body.name, systemId: this.location.systemId });
       if (kind === 'ruin') {
+        const age = Number(body.ageGyr ?? 0);
         this.archive.add('ruin', body.id, {
           name: body.name,
           summary: body.description,
-          meta: { civTag: body.civTag, era: body.era, size: body.size, ageGyr: body.ageGyr, systemId: this.location.systemId },
+          meta: {
+            civTag: body.civTag, era: body.era, size: body.size, ageGyr: body.ageGyr, systemId: this.location.systemId,
+            ...(caps.includes('precisionDating') ? {
+              preciseAgeGyr: Number(age.toFixed(6)),
+              ageBandGyr: [Number(Math.max(0, age - 0.002).toFixed(4)), Number((age + 0.002).toFixed(4))],
+            } : {}),
+          },
         });
       } else if (kind === 'planet') {
         this.archive.add('planet', body.id, {
@@ -417,6 +431,7 @@ export class GameState {
       this.location.mode = save.location.mode ?? 'space';
       this.location.position = save.location.position ?? { x: 0, y: 0, z: 0 };
 
+      this.ftl.resetCharge();
       this.shipSystem.recompute();
       return true;
     } catch (err) {

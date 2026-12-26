@@ -160,6 +160,8 @@ export class ShipSystem {
       lifesupport: { crew: 'drones' },
     };
 
+    const xenotech = this.state.tech.capabilities().includes('xenotechIntegration');
+    const techPack = this.state.data.technologies ?? {};
     for (const [slot, m] of Object.entries(mods)) {
       const alias = SLOT_STAT_ALIAS[slot] ?? {};
       for (const [rawKey, v] of Object.entries(m.stats ?? {})) {
@@ -168,7 +170,11 @@ export class ShipSystem {
         else if (k in s) s[k] += v;
       }
       s.mass += m.mass ?? 0;
-      s.powerDraw += m.powerDraw ?? 0;
+      // Xenotech integration adapts alien modules to human power busses.
+      const isAlien = m.id.includes('ancient')
+        || String(m.requiresTech ?? '').startsWith('unk_')
+        || techPack[m.requiresTech]?.category === 'unknown';
+      s.powerDraw += (m.powerDraw ?? 0) * (xenotech && isAlien ? 0.8 : 1);
     }
 
     // `chargeTime`, `burnEfficiency` and `automation` are single-slot ratings
@@ -208,12 +214,15 @@ export class ShipSystem {
     if (b.combat) s.damage *= 1 + b.combat;
     if (b.repair) s.hullRegen += b.repair;
     if (b.powerEfficiency) s.powerDraw *= 1 - Math.min(0.5, b.powerEfficiency);
+    if (b.aiAssist) s.aiAssist *= 1 + b.aiAssist;
 
-    // Technology modifiers (capabilities).
+    // Technology modifiers (capabilities); overdrive is granted by skills.
     const caps = this.state.tech.capabilities();
     if (caps.includes('fastLearning')) s.research *= 1.15;
-    if (caps.includes('overdrive')) s.thrust *= 1.15;
+    if (caps.includes('overdrive') || (skill.capabilities ?? []).includes('overdrive')) s.thrust *= 1.15;
     if (caps.includes('gateConstruction')) s.jumpRange *= 1.5;
+    if (caps.includes('quantumScanning')) s.scanRange *= 3;
+    if (caps.includes('gravityModelling')) s.jumpEfficiency *= 1.25;
 
     // Clamp power draw to output for display purposes.
     s.powerAvailable = Math.max(0, s.powerOutput - s.powerDraw);
@@ -243,7 +252,8 @@ export class ShipSystem {
   jumpFuelCost(distanceLy) {
     const eff = Math.max(0.2, this.stats.jumpEfficiency) * Math.max(0.25, this.stats.burnEfficiency);
     const base = 2 + Math.pow(Math.max(0, distanceLy), 0.82) * 0.055;
-    return Math.max(1, Math.ceil(base / eff));
+    const saving = Math.min(0.5, this.state.skills.getEffects().bonuses?.fuelSaving ?? 0);
+    return Math.max(1, Math.ceil((base / eff) * (1 - saving)));
   }
 
   /** Maximum jump distance given current fuel. */
@@ -254,10 +264,25 @@ export class ShipSystem {
     return Math.max(0, Math.pow(Math.max(0, (effectiveFuel - 2) / 0.055), 1 / 0.82));
   }
 
-  /** Seconds a full orbital scan takes, from drone scan assist and scanner resolution. */
+  /** Seconds a full orbital scan takes, from assists, resolution and scan skills. */
   scanDuration() {
-    const factor = Math.max(0.2, this.stats.scanAssist) * (1 + 0.08 * Math.max(0, this.stats.scanResolution - 1));
+    const bonuses = this.state.skills.getEffects().bonuses ?? {};
+    const quantum = this.state.tech.capabilities().includes('quantumScanning') ? 1.5 : 1;
+    const factor = Math.max(0.2, this.stats.scanAssist)
+      * (1 + 0.08 * Math.max(0, this.stats.scanResolution - 1))
+      * (1 + (bonuses.scanSpeed ?? 0))
+      * quantum;
     return 1.6 / factor;
+  }
+
+  /** Bolts per trigger pull (burstFire technology fires a three-bolt volley). */
+  burstShotsPerTrigger() {
+    return this.state.tech.capabilities().includes('burstFire') ? 3 : 1;
+  }
+
+  /** Planet landing proximity multiplier (gravity modelling widens it). */
+  landingRangeFactor() {
+    return this.state.tech.capabilities().includes('gravityModelling') ? 1.5 : 1;
   }
 
   /** Seconds between asteroid extraction ticks in space. */

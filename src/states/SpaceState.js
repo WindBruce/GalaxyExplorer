@@ -169,6 +169,14 @@ export class SpaceState {
     // --- Weapons ---------------------------------------------------------
     this.fireCooldown = Math.max(0, this.fireCooldown - dt);
     this._rangeWarnTimer = Math.max(0, (this._rangeWarnTimer ?? 0) - dt);
+    if (this._burstLeft > 0) {
+      this._burstTimer -= dt;
+      while (this._burstLeft > 0 && this._burstTimer <= 0) {
+        this._burstLeft -= 1;
+        this._burstTimer += 0.09;
+        this._spawnBolt();
+      }
+    }
     if (input.buttons.has(0) && this.fireCooldown <= 0 && state.combat.hostiles.length) {
       const range = state.shipSystem.stats.weaponRange;
       let nearestD = Infinity;
@@ -364,7 +372,15 @@ export class SpaceState {
     const state = this.game.state;
     const stats = state.shipSystem.stats;
     if (stats.damage <= 0) return;
-    this.fireCooldown = 1 / Math.max(0.2, stats.fireRate || 1);
+    const shots = state.shipSystem.burstShotsPerTrigger();
+    this.fireCooldown = (1 / Math.max(0.2, stats.fireRate || 1)) * (shots > 1 ? 1.5 : 1);
+    this._spawnBolt();
+    this._burstLeft = shots - 1;
+    if (this._burstLeft > 0) this._burstTimer = 0.09;
+  }
+
+  _spawnBolt() {
+    const stats = this.game.state.shipSystem.stats;
     const bolt = makeBolt('#ff88aa');
     const ship = this.scene.shipObject;
     bolt.position.copy(ship.position).addScaledVector(new THREE.Vector3(0, 0, -1).applyQuaternion(ship.quaternion), 4);
@@ -375,7 +391,7 @@ export class SpaceState {
     bolt.userData.travelled = 0;
     this.scene.root.add(bolt);
     this.bolts.push(bolt);
-    state.bus.emit('weapon:fired', {});
+    this.game.state.bus.emit('weapon:fired', {});
   }
 
   _updateHostiles(dt) {
@@ -458,7 +474,7 @@ export class SpaceState {
       if (b.kind === 'planet') {
         const world = b.object.getWorldPosition(new THREE.Vector3());
         const d = world.distanceTo(shipPos);
-        if (b.data.landable && d < b.radius * LAND_DISTANCE_FACTOR) {
+        if (b.data.landable && d < b.radius * LAND_DISTANCE_FACTOR * this.game.state.shipSystem.landingRangeFactor()) {
           this.landPrompt = { planet: b.data, body: b, distance: d };
           prompt = this.i18n.t('state.land', {
             name: b.data.name,

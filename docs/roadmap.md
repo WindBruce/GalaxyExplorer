@@ -35,18 +35,17 @@
 | Cross-platform `npm run check` | Replace the POSIX `for $(find ...)` loop with `scripts/check.mjs` (Node `fs` walk + `node --check`), so Windows and CI run the same check | `npm run check` passes locally on Windows and on Ubuntu CI |
 | Wire the two orphan quests | `q_derelict` and `q_ashenSalvage` have no unlock source (`newGame`, dialogue/event `effects.quest`, or `rewards.unlockQuest`). Give them real entry points via existing quest rewards or existing dialogue options | Both quests appear in the missions panel and can be accepted and completed |
 | Static content guards | Extend `tests/test_content.mjs`: (a) every quest has an unlock source and is reachable by BFS from the initial unlocked quests; (b) every module stat key is recognised by `ShipSystem.recompute` and consumed by gameplay | Injecting a dummy orphan quest or dead stat key into test fixtures fails the test |
-| Docs & README alignment | Sync counts in README (en/zh), `design.md` and `architecture.md` with the data packs (57 modules, 14 quests, 28 artifacts, 15 events, 107 tests) | Documented numbers match `data/*.json` and `npm test` |
+| Docs & README alignment | Sync counts in README (en/zh), `design.md` and `architecture.md` with the data packs (57 modules, 14 quests, 28 artifacts, 15 events, 123 tests) | Documented numbers match `data/*.json` and `npm test` |
 
 ---
 
-## Phase 1 — Make numbers real: modules, skills, techs and jump charge
+## Phase 1 — Make numbers real: modules, skills, techs and jump charge (completed)
 
 ### 1.1 Module stats and derived-stat consumption (completed)
 
-> Implemented with two small extensions: `burnEfficiency` also feeds jump fuel
-> economy, and `chargeTime` is the sole entry left in the Phase 0 consumption
-> pending list until §1.4. Batch analysis unlocks when AI `automation > 1`
-> (above the starter Basic Ship Intelligence).
+> `chargeTime` is now consumed by §1.4 jump charge; the Phase 0 module-stat
+> consumption pending list is empty. Batch analysis unlocks when AI
+> `automation > 1` (above the starter Basic Ship Intelligence).
 
 - **Hull regeneration**: `Game._tick` stops hand-rolling shield regen and calls
   `state.shipSystem.recharge(dt)` instead. `ShipSystem.recharge` already existed
@@ -79,7 +78,7 @@
   - `weaponRange` gates firing: targets beyond weapon range cannot be hit and the
     HUD reports out-of-range rather than letting bolts fly 40,000 units.
 
-### 1.2 Skill `bonuses` consumption
+### 1.2 Skill `bonuses` consumption (completed)
 
 | Bonus key | Where it takes effect |
 | --- | --- |
@@ -93,7 +92,13 @@
 | `xenobiology` | Extra XP / archive reward for scanning life-bearing planets (until biology) |
 | `aiAssist` | Feeds analysis chance and research gain together with `automation` |
 
-### 1.3 The 11 inert technology capabilities
+### 1.3 The 11 inert technology capabilities (completed)
+
+> Also wired the remaining two tech capabilities (`trade`, `xenobiology`) and
+> fixed `overdrive` to read skill capabilities. `precisionDating` removed the
+> unheard `archaeology:capability` emit after moving its +15% analysis chance
+> and precise ruin age bands into live consumers. `matterRelay` applies hull
+> damage with a 1-point survival floor on arrival.
 
 Each capability gets a minimal, testable effect faithful to its `desc` (two
 marked `*` are design choices to confirm during implementation):
@@ -112,7 +117,7 @@ marked `*` are design choices to confirm during implementation):
 | `civ_xenotech` / `xenotechIntegration` | Ancient / alien modules draw 20% less power |
 | `civ_espionage` / `espionage` * | Lightweight version: compare live market prices across discovered civilisations in the civ panel |
 
-### 1.4 Jump charge (`chargeTime`)
+### 1.4 Jump charge (`chargeTime`) (completed)
 
 `MapState.jump` currently calls `ftl.jump()` and `ftl.arrive()` in the same frame.
 Split into `beginJump` (validate, spend fuel, start charging) -> progress bar on

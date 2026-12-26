@@ -8,6 +8,11 @@
 import * as THREE from '../../vendor/three.module.js';
 import { makeGlowTexture } from './Objects.js';
 
+/** Whether the far-sight signal filter toggle is unlocked by technology. */
+export function farsightFilterAvailable(techCapabilities) {
+  return (techCapabilities ?? []).includes('farsight');
+}
+
 export class GalaxyMapScene {
   /** @param {import('../sim/GameState.js').GameState} state */
   constructor(state) {
@@ -20,7 +25,7 @@ export class GalaxyMapScene {
     this.routeLine = null;
     this.rangeMesh = null;
     this.time = 0;
-    this.filter = { visited: false, jumpable: false, bookmarked: false };
+    this.filter = { visited: false, jumpable: false, bookmarked: false, farsight: false };
     this.bookmarks = new Set();
 
     this.camera = new THREE.PerspectiveCamera(55, 1, 0.5, 4000);
@@ -203,6 +208,12 @@ export class GalaxyMapScene {
       let show = true;
       if (this.filter.visited && !s.visited) show = false;
       if (this.filter.bookmarked && !this.bookmarks.has(s.id)) show = false;
+      if (this.filter.farsight) {
+        // Farsight only reveals already-known systems with ruins or anomalies.
+        const known = s.discovered || s.visited;
+        const hasSignal = (s.ruins?.length ?? 0) > 0 || (s.anomalies?.length ?? 0) > 0;
+        if (!(known && hasSignal)) show = false;
+      }
       if (this.filter.jumpable) {
         const d = this.state.galaxy.distanceLy(here, s.id);
         if (!(d <= range) && s.id !== here) show = false;

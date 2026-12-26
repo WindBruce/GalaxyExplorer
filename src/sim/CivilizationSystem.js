@@ -111,7 +111,13 @@ export class CivilizationSystem {
   adjustReputation(id, delta) {
     const civ = this.get(id);
     if (!civ) return 0;
-    civ.reputation = Math.max(-1, Math.min(1, civ.reputation + delta));
+    let gain = delta;
+    if (gain > 0) {
+      const diplomacy = this.state.skills.getEffects().bonuses?.diplomacy ?? 0;
+      gain *= 1 + diplomacy;
+      if (this.state.tech.capabilities().includes('diplomacy')) gain *= 1.3;
+    }
+    civ.reputation = Math.max(-1, Math.min(1, civ.reputation + gain));
     return civ.reputation;
   }
 

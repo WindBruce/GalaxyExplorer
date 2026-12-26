@@ -21,15 +21,15 @@
 | 跨平台 `npm run check` | 把 POSIX `for $(find ...)` 换成 `scripts/check.mjs`（Node `fs` 遍历 + `node --check`），Windows 本地和 CI 用同一脚本 | 本机 Windows 与 Ubuntu CI 上 `npm run check` 均通过 |
 | 接通 2 个孤儿任务 | `q_derelict` 与 `q_ashenSalvage` 不在 `newGame` 初始解锁、对话/事件 `effects.quest`、任何任务的 `rewards.unlockQuest` 里，玩家永远无法在任务面板接到。用已有任务奖励或已有对话选项补上入口 | 两个任务都能在任务面板出现、接受并完成 |
 | 内容静态校验护栏 | 扩展 `tests/test_content.mjs`：① 每个任务都有解锁来源，且从初始解锁任务出发 BFS 可达；② 模块每个 `stats` 键都被 `ShipSystem.recompute` 识别且有玩法消费点 | 向测试夹具注入假孤儿任务或死属性键时，测试会失败 |
-| 文档与 README 对齐 | 同步 README（中/英）、`design.md`、`architecture.md` 里的数量与数据包（57 模块、14 任务、28 文物、15 事件、107 测试） | 文档数字与 `data/*.json` 及 `npm test` 一致 |
+| 文档与 README 对齐 | 同步 README（中/英）、`design.md`、`architecture.md` 里的数量与数据包（57 模块、14 任务、28 文物、15 事件、123 测试） | 文档数字与 `data/*.json` 及 `npm test` 一致 |
 
 ---
 
-## 阶段 1 — 数值兑现：模块、技能、科技与跳跃蓄力
+## 阶段 1 — 数值兑现：模块、技能、科技与跳跃蓄力（已完成）
 
 ### 1.1 模块属性与派生统计消费（已完成）
 
-> 实施时一并接通了 `burnEfficiency`（降低跳跃燃料消耗）；`chargeTime` 是阶段 0 消费白名单中唯一保留到 §1.4 的待接入项。AI `automation > 1`（高于初始的基础船载智能）即可解锁批量分析。
+> 阶段 0 的模块属性消费豁免清单已清零（`chargeTime` 已由 §1.4 跳跃蓄力消费，`burnEfficiency` 接入跳跃燃料经济性）。AI `automation > 1`（高于初始的基础船载智能）即可解锁批量分析。
 
 - **船体自动修复（`hullRegen`）**：`Game._tick` 不再手写回盾，改为调用 `state.shipSystem.recharge(dt)`。`recharge` 早已定义（含 `hullRegen`）却从未被调用，导致装甲 `regen` 和 `repair` 技能完全无效。修复后护盾回复行为保持不变。
 - **模块 `*Assist` 属性**：`miningAssist`、`scanAssist`、`combatAssist`、`researchAssist`、`translationAssist`、`archAssist` 是乘区（数据里 `1` 为基准、`1.4` 为一阶增强）。在 `ShipSystem.recompute` 中乘进 `miningYield`、扫描速度、武器伤害/射速、`research`、`translation` 和 `analysis`，而不是因不在派生表而被丢弃。
@@ -41,7 +41,7 @@
   - `SpaceState._mine` 与 `SurfaceState._extract` 冷却用 `1/60` 硬编码递减，改为按帧时间 `dt` 递减，并让 `miningRate` 影响冷却。
   - `weaponRange` 生效：超出射程的目标不能被命中，HUD 提示“超出射程”，不再让弹丸飞出 40,000 单位。
 
-### 1.2 技能 `bonuses` 消费
+### 1.2 技能 `bonuses` 消费（已完成）
 
 | 加成键 | 生效位置 |
 | --- | --- |
@@ -55,7 +55,9 @@
 | `xenobiology` | 扫描有生命行星给额外经验/档案奖励（直到生物系统上线） |
 | `aiAssist` | 与 `automation` 一起作用于分析成功率与科研点收益 |
 
-### 1.3 让 11 个无效科技产生效果
+### 1.3 让 11 个无效科技产生效果（已完成）
+
+> 额外接通了剩余两个科技 capability（`trade`、`xenobiology`），并修复技能 `overdrive` 原先误查科技 capability 的问题。`precisionDating` 改为实际提升 15% 分析成功率与遗迹精确年龄带，移除了无人监听的 `archaeology:capability` 事件。`matterRelay` 抵达时以船体承伤弥补燃料缺口（保留最低 1 点船体）。
 
 每个 capability 给一个贴合 `desc` 的最小可测效果（标 `*` 的两个在实现时确认玩法方向）：
 
@@ -73,7 +75,7 @@
 | `civ_xenotech` / `xenotechIntegration` | 古代/外星模块功耗降低 20% |
 | `civ_espionage` / `espionage` * | 轻量版：在文明面板对比已知文明的实时行情比价 |
 
-### 1.4 跳跃蓄力 `chargeTime`
+### 1.4 跳跃蓄力 `chargeTime`（已完成）
 
 当前 `MapState.jump` 在同一帧里调 `ftl.jump()` 紧接着 `ftl.arrive()`。改为三段式：`beginJump`（校验并扣燃料、进入蓄力）→ 星图进度条 → 蓄力满后 `arrive` 并切回太空。蓄力中禁止重复跳跃；按 `Esc` 关闭星图取消跳跃并退还燃料。蓄力是瞬时状态，不写入存档。
 

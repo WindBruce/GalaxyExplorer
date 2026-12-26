@@ -128,7 +128,8 @@ export class CombatSystem {
     }
 
     const rng = new Rng((this.state.galaxy.seed ^ hashString(target.id + this.state.clock.stardate)) >>> 0);
-    const damage = stats.damage * rng.float(0.85, 1.15);
+    const crit = this.state.tech.capabilities().includes('probabilityWeapons') && rng.chance(0.25);
+    const damage = stats.damage * rng.float(0.85, 1.15) * (crit ? 2 : 1);
     let remaining = damage;
     let hitShield = false;
     if (target.shield > 0) {
@@ -142,7 +143,7 @@ export class CombatSystem {
       targetId: target.id, damage, shield: hitShield && remaining <= 0, hull: remaining > 0,
     });
     if (target.hp <= 0) this._destroy(target);
-    return { ok: true, damage, target: target.id, shieldHit: hitShield };
+    return { ok: true, damage, crit, target: target.id, shieldHit: hitShield };
   }
 
   _destroy(target) {
@@ -172,7 +173,9 @@ export class CombatSystem {
   salvageWreck(wreckId) {
     const w = this.wrecks.find((x) => x.id === wreckId);
     if (!w) return { ok: false, reasonKey: 'combat.noWreck' };
-    const stored = this.state.resources.add(w.resource, w.qty);
+    const salvageBonus = this.state.skills.getEffects().bonuses?.salvage ?? 0;
+    const amount = Math.max(1, Math.round(w.qty * (1 + salvageBonus)));
+    const stored = this.state.resources.add(w.resource, amount);
     this.wrecks = this.wrecks.filter((x) => x.id !== wreckId);
     this.state.bus.emit('wreck:salvaged', { id: wreckId, resource: w.resource, qty: stored });
     return { ok: true, resource: w.resource, qty: stored };
