@@ -67,6 +67,7 @@ export class Game {
     this.ui.map = new GalacticMapUI(this);
     this.ui.menu = new MainMenu(this);
     this.ui.settings = new Settings(this);
+    this._bindPauseButtons();
     this.audio = new GameAudio(this.ui.settings);
     this.applyQuality();
     // Voice narration of transmissions, analyses and mission updates.
@@ -93,11 +94,7 @@ export class Game {
 
     window.addEventListener('resize', () => this._onResize());
     this.canvas.addEventListener('click', () => {
-      if (!this.state) return;
-      if (this.ui.panels.isOpen() || this.ui.modals.isOpen()) return;
-      if (this.states.currentName === 'space' || this.states.currentName === 'surface') {
-        this.input.requestPointerLock();
-      }
+      this.tryLockPointer();
     });
 
     this._wireBus();
@@ -237,23 +234,65 @@ export class Game {
       12000
     );
     this.states.change('space', null, true);
-    this.input.requestPointerLock();
+    this.paused = false;
     this.audio?.resume();
     this.audio?.setAmbience('space');
-    this._showTutorial();
+    if (!this._showTutorial()) this.tryLockPointer();
     this.saveGame('autosave');
   }
 
   _showTutorial() {
-    if (!this.ui.settings.get('tutorial')) return;
+    if (!this.ui.settings.get('tutorial')) return false;
+    this.input.exitPointerLock();
     const el = document.getElementById('tutorial');
-    if (!el) return;
+    if (!el) return false;
     el.classList.remove('hidden');
     el.innerHTML = `<div class="tutorial-card"><h3>${this.i18n.t('tutorial.title')}</h3><p>${this.i18n.t('tutorial.body')}</p><button class="btn primary" data-tutorial-ok="1">${this.i18n.t('tutorial.ok')}</button></div>`;
     el.querySelector('[data-tutorial-ok]')?.addEventListener('click', () => {
-      el.classList.add('hidden');
-      this.ui.settings.set('tutorial', false);
+      this.dismissTutorial();
     });
+    return true;
+  }
+
+  dismissTutorial() {
+    const el = document.getElementById('tutorial');
+    if (el) el.classList.add('hidden');
+    this.ui.settings?.set('tutorial', false);
+    this.tryLockPointer();
+  }
+
+  /** True when the first-flight tutorial card is covering the screen. */
+  isTutorialOpen() {
+    const el = document.getElementById('tutorial');
+    return !!el && !el.classList.contains('hidden');
+  }
+
+  /** Pointer is only locked during unobstructed flight on surface or in space. */
+  canLockPointer() {
+    if (!this.state || this.inMenu || this.paused) return false;
+    const current = this.states?.currentName;
+    if (current !== 'space' && current !== 'surface') return false;
+    if (this.isTutorialOpen()) return false;
+    const pm = document.getElementById('pause-menu');
+    if (pm && !pm.classList.contains('hidden')) return false;
+    if (this.ui?.panels?.isOpen?.() || this.ui?.modals?.isOpen?.() || this.ui?.settings?.isOpen?.()) return false;
+    return true;
+  }
+
+  tryLockPointer() {
+    if (!this.canLockPointer()) return false;
+    return this.input?.requestPointerLock?.() ?? false;
+  }
+
+  /** Resume the in-memory session from the title menu without reloading. */
+  resumeFromMenu() {
+    if (!this.state) return false;
+    this.ui.menu.hide();
+    this.ui.hud?.show();
+    this.paused = false;
+    document.getElementById('pause-menu')?.classList.add('hidden');
+    this.tryLockPointer();
+    return true;
   }
 
   loadGame(slot) {
@@ -263,7 +302,7 @@ export class Game {
       this.ui.hud.setSystem(this.state.location.system);
       // Force the re-entry: the world under the current state just changed.
       this.states.change(this.state.location.mode === 'surface' ? 'surface' : 'space', null, true);
-      this.input.requestPointerLock();
+      this.tryLockPointer();
     }
     return res;
   }
@@ -297,6 +336,24 @@ export class Game {
 
   _handleGlobalKeys() {
     const input = this.input;
+    if (this.isTutorialOpen()) {
+      if (input.justPressed('Escape')) {
+        if (this.ui.modals.isOpen()) this.ui.modals.close();
+        else this.dismissTutorial();
+      } else if (input.justPressed('Enter') || input.justPressed('Space')) {
+        if (!this.ui.modals.isOpen()) this.dismissTutorial();
+      }
+      return;
+    }
+    if (input.justPressed(SETTINGS_KEY)) {
+      if (this.ui.settings.isOpen()) this.ui.settings.close();
+      else this.ui.settings.open();
+      return;
+    }
+    if (this.ui.settings.isOpen()) {
+      if (input.justPressed('Escape')) this.ui.settings.close();
+      return;
+    }
     for (const panel of PANEL_ACTIONS) {
       if (input.justPressed(this.binding(panel))) {
         if (this.ui.modals.isOpen()) return;
@@ -304,18 +361,9 @@ export class Game {
         return;
       }
     }
-    if (input.justPressed(SETTINGS_KEY)) {
-      if (this.ui.settings.isOpen()) this.ui.settings.close();
-      else this.ui.settings.open();
-      return;
-    }
     if (input.justPressed('Escape')) {
       if (this.ui.modals.isOpen()) {
         this.ui.modals.close();
-        return;
-      }
-      if (this.ui.settings.isOpen()) {
-        this.ui.settings.close();
         return;
       }
       if (this.ui.panels.isOpen()) {
@@ -331,37 +379,46 @@ export class Game {
   }
 
   _togglePause() {
-    this.paused = !this.paused;
+    this._setPaused(!this.paused);
+  }
+
+  _setPaused(value, { lock = true } = {}) {
+    this.paused = value;
     const menu = document.getElementById('pause-menu');
-    menu.classList.toggle('hidden', !this.paused);
+    menu.classList.toggle('hidden', !value);
     const layer = document.getElementById('pause-layer');
     if (layer) layer.textContent = this.i18n.t('pause.layer');
-    if (this.paused) {
+    if (value) {
       this.input.exitPointerLock();
-      document.getElementById('btn-resume').onclick = () => this._togglePause();
-      document.getElementById('btn-save').onclick = () => { this.saveGame('slot1'); this._togglePause(); };
-      document.getElementById('btn-pause-load').onclick = () => {
-        this.ui.menu.showSaves();
-        this.ui.menu.show();
-        this._togglePause();
-      };
-      document.getElementById('btn-pause-help').onclick = () => {
-        this.ui.menu.showHelp();
-        this.ui.menu.show();
-        this._togglePause();
-      };
-      document.getElementById('btn-quit').onclick = () => {
-        this.saveGame('autosave');
-        this._togglePause();
-        this.ui.menu.show();
-      };
-      document.getElementById('btn-settings').onclick = () => {
-        this._togglePause();
-        this.ui.settings.open();
-      };
-    } else {
-      this.input.requestPointerLock();
+    } else if (lock) {
+      this.tryLockPointer();
     }
+  }
+
+  _bindPauseButtons() {
+    document.getElementById('btn-resume').onclick = () => this._setPaused(false);
+    document.getElementById('btn-save').onclick = () => {
+      this.saveGame('slot1');
+      this._setPaused(false);
+    };
+    document.getElementById('btn-pause-load').onclick = () => {
+      this._setPaused(false, { lock: false });
+      this.ui.menu.show();
+      this.ui.menu.showSaves();
+    };
+    document.getElementById('btn-pause-help').onclick = () => {
+      this._setPaused(false, { lock: false });
+      this.ui.menu.show();
+      this.ui.menu.showHelp();
+    };
+    document.getElementById('btn-quit').onclick = () => {
+      this.saveGame('autosave');
+      this._setPaused(false, { lock: false });
+      this.ui.menu.show();
+    };
+    document.getElementById('btn-settings').onclick = () => {
+      this.ui.settings.open();
+    };
   }
 
   start() {
@@ -377,6 +434,7 @@ export class Game {
   _tick(dt) {
     const input = this.input;
     if (this.paused || !this.state || this.inMenu) {
+      if (input.pointerLocked) input.exitPointerLock();
       this.audio?.setAmbience('menu');
       this.audio?.setThrust(0);
       input.endFrame();
@@ -390,7 +448,8 @@ export class Game {
 
     this._handleGlobalKeys();
 
-    const uiBlocking = this.ui.modals.isOpen() || this.ui.panels.isOpen();
+    const uiBlocking = this.ui.modals.isOpen() || this.ui.panels.isOpen() || this.ui.settings.isOpen();
+    if (uiBlocking && input.pointerLocked) input.exitPointerLock();
     if (!uiBlocking) {
       this.state.clock.update(dt);
       this.state.player.playtime += dt;

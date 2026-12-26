@@ -172,6 +172,7 @@ export class Settings {
       'good',
       3000
     );
+    this.game.tryLockPointer?.();
   }
 
   _frame() {

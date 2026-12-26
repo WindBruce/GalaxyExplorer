@@ -24,8 +24,10 @@ export class Input {
     this._onMouseUp = this._onMouseUp.bind(this);
     this._onWheel = this._onWheel.bind(this);
     this._onLockChange = this._onLockChange.bind(this);
+    this._onBlur = () => this.releaseAll();
     window.addEventListener('keydown', this._onKeyDown);
     window.addEventListener('keyup', this._onKeyUp);
+    window.addEventListener('blur', this._onBlur);
     window.addEventListener('mousemove', this._onMouseMove);
     element.addEventListener('mousedown', this._onMouseDown);
     window.addEventListener('mouseup', this._onMouseUp);
@@ -36,6 +38,7 @@ export class Input {
   dispose() {
     window.removeEventListener('keydown', this._onKeyDown);
     window.removeEventListener('keyup', this._onKeyUp);
+    window.removeEventListener('blur', this._onBlur);
     window.removeEventListener('mousemove', this._onMouseMove);
     this.element.removeEventListener('mousedown', this._onMouseDown);
     window.removeEventListener('mouseup', this._onMouseUp);
@@ -86,14 +89,42 @@ export class Input {
 
   _onLockChange() {
     this.pointerLocked = document.pointerLockElement === this.element;
+    if (!this.pointerLocked) this.clearMouse();
   }
 
+  clearMouse() {
+    this.buttons.clear();
+    this.clicked.clear();
+    this.mouseDX = 0;
+    this.mouseDY = 0;
+  }
+
+  releaseAll() {
+    this.keys.clear();
+    this.pressed.clear();
+    this.released.clear();
+    this.wheel = 0;
+    this.clearMouse();
+  }
+
+  /** Request pointer lock; swallows browser cooldown rejections (Esc grace period). */
   requestPointerLock() {
-    if (!this.pointerLocked) this.element.requestPointerLock?.();
+    if (this.pointerLocked || document.pointerLockElement === this.element) return true;
+    try {
+      const p = this.element.requestPointerLock?.();
+      if (p && typeof p.catch === 'function') p.catch(() => {});
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   exitPointerLock() {
-    if (this.pointerLocked) document.exitPointerLock?.();
+    if (typeof document !== 'undefined' && document.pointerLockElement) {
+      try { document.exitPointerLock?.(); } catch { /* browser already released */ }
+    }
+    this.pointerLocked = false;
+    this.clearMouse();
   }
 
   isDown(code) {

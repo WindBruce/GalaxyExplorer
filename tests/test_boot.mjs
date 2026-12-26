@@ -68,6 +68,91 @@ test('new game enters flight with a built scene and working controls', async (t)
   }
 });
 
+test('pointer lock follows UI overlays: tutorial, pause quit to menu and resume flight', async (t) => {
+  const { dom, game } = await bootGame();
+  let lockCalls = 0;
+  try {
+    game.input.requestPointerLock = () => { lockCalls++; game.input.pointerLocked = true; return true; };
+    game.input.exitPointerLock = () => { game.input.pointerLocked = false; };
+    game.ui.settings.set('tutorial', true);
+    game.newGame('pointer-boot', 'Tester');
+    assert.equal(game.isTutorialOpen(), true, 'tutorial shown on fresh expedition');
+    assert.equal(game.input.pointerLocked, false, 'tutorial card never holds a locked pointer');
+    assert.equal(game.canLockPointer(), false);
+
+    game.dismissTutorial();
+    assert.equal(game.isTutorialOpen(), false);
+    if (game.ui.modals.isOpen()) {
+      assert.equal(game.canLockPointer(), false, 'no lock while an event modal is open');
+      game.ui.modals.close();
+    }
+    assert.ok(lockCalls >= 1, 'closing tutorial and any spawn modal re-locks flight pointer');
+
+    game._togglePause();
+    assert.equal(game.paused, true);
+    assert.equal(game.canLockPointer(), false);
+
+    const locksBeforeQuit = lockCalls;
+    game.input.pointerLocked = true; // simulate browser still holding lock
+    document.getElementById('btn-quit').onclick();
+    assert.equal(game.inMenu, true, 'main menu shown after abandon expedition');
+    assert.equal(game.paused, false);
+    assert.equal(game.input.pointerLocked, false, 'pointer is free on main menu');
+    assert.equal(lockCalls, locksBeforeQuit, 'quitting to menu never re-requests pointer lock');
+
+    // Main menu offers a resume button for the live in-memory session.
+    const resumeBtn = document.getElementById('btn-resume-flight');
+    assert.equal(resumeBtn.classList.contains('hidden'), false);
+    resumeBtn.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }));
+    assert.equal(game.inMenu, false);
+    assert.ok(lockCalls > locksBeforeQuit, 'resume flight locks pointer again');
+  } finally {
+    dom.window.close();
+    dom.restore();
+  }
+});
+
+test('closing a modal on the galactic map does not lock pointer, and lock rejections are swallowed', async (t) => {
+  const { dom, game } = await bootGame();
+  let lockCalls = 0;
+  const realExit = game.input.exitPointerLock.bind(game.input);
+  try {
+    game.ui.settings.set('tutorial', false);
+    game.newGame('pointer-map', 'Tester');
+    game.input.requestPointerLock = () => { lockCalls++; game.input.pointerLocked = true; return true; };
+    game.input.exitPointerLock = () => { game.input.pointerLocked = false; };
+    game.input.pointerLocked = true;
+
+    game.states.change('map');
+    assert.equal(game.canLockPointer(), false, 'map state never locks flight cursor');
+    const beforeModal = lockCalls;
+    game.ui.modals.open({ title: 'Test', paragraphs: ['body'], choices: [] });
+    game.ui.modals.close();
+    assert.equal(lockCalls, beforeModal, 'closing a modal on the map does not re-lock cursor');
+    assert.equal(game.input.pointerLocked, false);
+
+    // Back in flight with no overlays open, pointer lock is permitted again.
+    game.states.change('space');
+    assert.equal(game.canLockPointer(), true, 'space state permits pointer lock once overlays closed');
+    game.tryLockPointer();
+    assert.equal(game.input.pointerLocked, true);
+
+    const input = game.input;
+    input.pointerLocked = false;
+    input.element.requestPointerLock = () => Promise.reject(new Error('SecurityError: cooldown'));
+    assert.doesNotThrow(() => input.requestPointerLock(), 'rejected requestPointerLock promise is caught');
+    input.buttons.add(0);
+    input.pointerLocked = true;
+    realExit();
+    assert.equal(input.buttons.size, 0, 'unlock clears held mouse buttons');
+    assert.equal(input.pointerLocked, false);
+    await Promise.resolve();
+  } finally {
+    dom.window.close();
+    dom.restore();
+  }
+});
+
 test('loading a save rebuilds the scene instead of tearing it down', async (t) => {
   const { dom, game } = await bootGame();
   try {
