@@ -126,9 +126,21 @@ export class HUD {
       this._txt('target-name', d.target.name);
       this._txt('target-label', d.target.label);
       this._txt('target-dist', this.i18n.t('hud.unit', { n: Math.round(d.target.distance) }));
-      this._txt('target-scan', d.target.scanned ? this.i18n.t('hud.scanned') : this.i18n.t('hud.scanPrompt'));
+      const combatBox = document.getElementById('target-combat');
+      if (d.target.hostile) {
+        combatBox?.classList.remove('hidden');
+        this._bar('target-shield-fill', (d.target.shield ?? 0) / Math.max(1, d.target.maxShield || 1));
+        this._bar('target-hull-fill', (d.target.hp ?? 0) / Math.max(1, d.target.maxHp || 1));
+        this._txt('target-shield-val', `${Math.round(d.target.shield ?? 0)}/${Math.round(d.target.maxShield ?? 0)}`);
+        this._txt('target-hull-val', `${Math.round(d.target.hp ?? 0)}/${Math.round(d.target.maxHp ?? 0)}`);
+        this._txt('target-scan', this.i18n.t('combat.hostileHint'));
+      } else {
+        combatBox?.classList.add('hidden');
+        this._txt('target-scan', d.target.scanned ? this.i18n.t('hud.scanned') : this.i18n.t('hud.scanPrompt'));
+      }
     } else {
       this.targetPanel.classList.add('hidden');
+      document.getElementById('target-combat')?.classList.add('hidden');
     }
     this.setScan(d.scanning);
 

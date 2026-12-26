@@ -9,7 +9,9 @@ import * as THREE from '../vendor/three.module.js';
 import { loadAllData, loadI18nPacks } from '../src/core/DataLoader.js';
 import { I18n } from '../src/core/I18n.js';
 import { GameState } from '../src/sim/GameState.js';
-import { makeWreck } from '../src/render/Objects.js';
+import { makeWreck, makeHostileShip } from '../src/render/Objects.js';
+import { Rng } from '../src/core/Random.js';
+import { HUD } from '../src/ui/HUD.js';
 import { SpaceState } from '../src/states/SpaceState.js';
 import { installDom } from './helpers/dom.mjs';
 
@@ -81,6 +83,136 @@ test('SpaceState syncs wreck meshes with wrecks and shows a localised salvage pr
     assert.equal(stub.wreckMeshes.has('w_near'), false);
     SpaceState.prototype._updatePrompts.call(stub, pos);
     assert.equal(shown, null, 'no salvage prompt outside salvage range');
+  } finally {
+    dom.restore();
+  }
+});
+
+test('danger, region hazard and reputation drive ambient encounter rates deterministically', () => {
+  const highSys = { id: 'hi_sys', danger: 0.95, regionId: 'unknownRegions', ruins: [], civId: null };
+  const lowSys = { id: 'lo_sys', danger: 0.1, regionId: 'orionSpur', ruins: [], civId: 'terranConcord', visited: true };
+
+  function simulateEncounters(sys, seconds = 1800, context = {}) {
+    const state = freshState('encounter-rate');
+    let spawnedTotal = 0;
+    for (let t = 0; t < seconds; t += 1) {
+      const spawned = state.combat.updateEncounters(1, { system: sys, ...context });
+      if (spawned) spawnedTotal += spawned.length;
+      if (state.combat.inCombat) state.combat.clear();
+    }
+    return spawnedTotal;
+  }
+
+  const highCount = simulateEncounters(highSys);
+  const lowCount = simulateEncounters(lowSys);
+  assert.ok(highCount > 0, 'high danger produces encounters');
+  assert.ok(highCount > lowCount * 1.8, `high danger (${highCount}) >> low danger (${lowCount})`);
+  assert.equal(simulateEncounters(highSys), highCount, 'controlled-clock result is reproducible');
+
+  // Grace period protects immediately after entering a system.
+  const graceState = freshState('grace-test');
+  for (let t = 0; t < graceState.combat.gracePeriod - 1; t++) {
+    assert.equal(graceState.combat.updateEncounters(1, { system: highSys }), null);
+  }
+  assert.equal(graceState.combat.hostiles.length, 0, 'no encounters during post-jump grace');
+
+  // Station safety bubble suppresses encounters indefinitely.
+  const safeState = freshState('station-bubble');
+  assert.ok(safeState.combat.encounterInterval(highSys, { nearStation: true }) === Infinity);
+  assert.equal(simulateEncounters(highSys, 1800, { nearStation: true }), 0, 'no encounters inside station bubble');
+
+  // Hostile local reputation raises encounter frequency.
+  const hostileCiv = freshState('civ-hostile');
+  const friendlyCiv = freshState('civ-friendly');
+  const civId = lowSys.civId;
+  hostileCiv.civs.get(civId).reputation = -0.8;
+  friendlyCiv.civs.get(civId).reputation = 0.6;
+  assert.ok(hostileCiv.combat.encounterInterval(lowSys) < friendlyCiv.combat.encounterInterval(lowSys));
+});
+
+test('zealot requires hostile Vherrathi standing and ancient requires unknown/ruin-dense space', () => {
+  const state = freshState('archetype-gates');
+  const civSpace = { id: 'civ', regionId: 'orionSpur', ruins: [], civId: 'vherrathi', danger: 0.3 };
+  assert.equal(state.combat.encounterWeights(civSpace).zealot, 0, 'neutral standing never spawns zealots');
+  assert.equal(state.combat.encounterWeights({ ...civSpace, regionId: 'unknownRegions' }).zealot, 0);
+  state.civs.get('vherrathi').reputation = -0.5;
+  assert.ok(state.combat.encounterWeights(civSpace).zealot > 0, 'hostile standing unlocks zealots');
+
+  const sparse = { id: 's', regionId: 'orionSpur', ruins: [{}], danger: 0.5 };
+  const dense = { id: 'd', regionId: 'orionSpur', ruins: [{}, {}], danger: 0.5 };
+  assert.equal(state.combat.encounterWeights(sparse).ancient, 0);
+  assert.ok(state.combat.encounterWeights(dense).ancient > 0, 'ruin-dense system allows ancient automatons');
+  assert.ok(state.combat.encounterWeights({ ...sparse, regionId: 'unknownRegions' }).ancient > 0);
+
+  const rng = new Rng(99);
+  for (let i = 0; i < 100; i++) {
+    const kind = state.combat.pickEncounterKind(sparse, rng);
+    assert.ok(kind !== 'ancient', 'never picks gated ancient archetype');
+  }
+});
+
+test('hostile fire spawns travelling projectiles that only damage the player on impact', () => {
+  const state = freshState('projectile-combat');
+  state.location.position = { x: 0, y: 0, z: 0 };
+  state.combat.spawn(1, 'pirate');
+  const foe = state.combat.hostiles[0];
+  foe.position = { x: 0, y: 0, z: -420 };
+  foe.approach = 100;
+  foe.speed = 0;
+  foe.fireCooldown = 0;
+
+  let playerHits = 0;
+  const off = state.bus.on('combat:playerHit', () => { playerHits++; });
+  const shieldBefore = state.ship.shield;
+  state.combat.update(1 / 60);
+  assert.equal(state.combat.projectiles.length, 1, 'a bolt was fired');
+  assert.equal(state.ship.shield, shieldBefore, 'firing itself does no instant damage');
+  assert.equal(playerHits, 0);
+
+  for (let i = 0; i < 200 && state.combat.projectiles.length; i++) state.combat.update(1 / 60);
+  assert.equal(state.combat.projectiles.length, 0, 'bolt resolved');
+  assert.equal(playerHits, 1, 'stationary player hit by projectile');
+  assert.ok(state.ship.shield < shieldBefore, 'impact reduced shield');
+  off();
+
+  // Disengaged hostiles leave no active projectiles once cleared.
+  state.combat.clear();
+  assert.equal(state.combat.projectiles.length, 0);
+});
+
+test('hostile archetypes have distinct procedural models and HUD shows shield/hull bars', async (t) => {
+  const dom = await installDom('index.html');
+  if (!dom) return t.skip('jsdom unavailable');
+  try {
+    const models = ['pirate', 'drone', 'ancient', 'zealot'].map((k) => makeHostileShip(k));
+    for (const m of models) {
+      assert.equal(m.userData.kind, 'hostile');
+      let meshCount = 0;
+      m.traverse((o) => { if (o.isMesh) meshCount++; });
+      assert.ok(meshCount >= 4, `${m.userData.archetype} has detailed geometry`);
+    }
+    const signatures = models.map((m) => m.children.map((c) => c.geometry?.type ?? c.type).join(','));
+    assert.equal(new Set(signatures).size, 4, 'each archetype silhouette differs');
+
+    const state = freshState('hud-target');
+    const i18n = new I18n().load(packs);
+    i18n.locale = 'en';
+    const hud = new HUD({ i18n, state });
+    hud.update({
+      stardate: 1, hull: 100, maxHull: 100, shield: 80, maxShield: 100, fuel: 10, maxFuel: 10,
+      cargoUsed: 0, cargoMax: 10, power: 10, powerDraw: 5,
+      target: { name: 'Pirate Raider', label: '', distance: 420, hostile: true, hp: 45, maxHp: 90, shield: 15, maxShield: 30 },
+    });
+    assert.equal(document.getElementById('target-combat').classList.contains('hidden'), false);
+    assert.equal(parseFloat(document.getElementById('target-hull-fill').style.width), 50);
+    assert.equal(parseFloat(document.getElementById('target-shield-fill').style.width), 50);
+
+    hud.update({
+      stardate: 1, hull: 100, maxHull: 100, shield: 80, maxShield: 100, fuel: 10, maxFuel: 10,
+      cargoUsed: 0, cargoMax: 10, power: 10, powerDraw: 5,
+      target: { name: 'Acheron', label: 'Terrestrial', distance: 900, scanned: false },
+    });
+    assert.equal(document.getElementById('target-combat').classList.contains('hidden'), true);
   } finally {
     dom.restore();
   }

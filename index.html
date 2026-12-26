@@ -46,6 +46,18 @@
       <div class="hud-sub" id="target-label">—</div>
       <div class="hud-sub" id="target-dist">—</div>
       <div class="hud-sub dim" id="target-scan" data-i18n="hud.scanPrompt">[T] scan</div>
+      <div id="target-combat" class="hidden">
+        <div class="bar-row">
+          <span class="bar-label" data-i18n="hud.shield">SHIELD</span>
+          <div class="bar"><div class="bar-fill shield" id="target-shield-fill"></div></div>
+          <span class="bar-val" id="target-shield-val">0</span>
+        </div>
+        <div class="bar-row">
+          <span class="bar-label" data-i18n="hud.hull">HULL</span>
+          <div class="bar"><div class="bar-fill hull" id="target-hull-fill"></div></div>
+          <span class="bar-val" id="target-hull-val">0</span>
+        </div>
+      </div>
       <div class="scan-bar hidden" id="scan-bar"><div id="scan-fill"></div></div>
     </div>
 

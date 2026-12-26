@@ -32,6 +32,7 @@ Docs: [`docs/design.md`](docs/design.md) (the game) ·
 | Planetary exploration | Land (`G`), walk, sprint, jump, extract surface nodes |
 | Celestial scanning | Target cycling (`Tab`), scanning (`T`), dossiers, system survey |
 | Resource collection | 19 resources, cargo limits, mining yield, market prices |
+| Space combat & risk | Danger/region/reputation-driven encounters (post-jump grace + station safety bubble), 4 distinct hostile models, visible tracer bolts, target shield/hull bars, glowing salvage beacons |
 | Ship upgrades | 14 slots, 57 modules, derived stats, power budget |
 | Character progression | XP, levels, 41 skills across 8 archetypes |
 | Galaxy map | 3D region cloud, jump range ring, route preview, system dossier, click to select |

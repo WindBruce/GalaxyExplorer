@@ -7,7 +7,7 @@
 import * as THREE from '../../vendor/three.module.js';
 import { SpaceScene } from '../render/SpaceScene.js';
 import { FlightControls } from '../render/FlightControls.js';
-import { makeBeam, makeBolt, makeExplosion, makeGlowTexture, makeWreck } from '../render/Objects.js';
+import { makeBeam, makeBolt, makeExplosion, makeGlowTexture, makeHostileShip, makeWreck } from '../render/Objects.js';
 import { EventSystem } from '../sim/EventSystem.js';
 import { DEFAULT_BINDINGS } from '../ui/Settings.js';
 
@@ -37,6 +37,8 @@ export class SpaceState {
     this.dockPrompt = null;
     this.wreckMeshes = new Map();
     this.salvageTarget = null;
+    this.enemyBolts = new Map();
+    this._hostileMeshes = new Map();
     this.eventTimer = 30;
     this.time = 0;
   }
@@ -73,6 +75,8 @@ export class SpaceState {
     for (const h of state.combat.hostiles) h._mesh = null;
     this.wreckMeshes.clear();
     this.salvageTarget = null;
+    this.enemyBolts.clear();
+    this._hostileMeshes.clear();
     game.scene.add(scene.root);
 
     this.controls = new FlightControls(game.camera, scene.shipObject);
@@ -115,6 +119,8 @@ export class SpaceState {
     this.scanning = null;
     this.wreckMeshes.clear();
     this.salvageTarget = null;
+    this.enemyBolts.clear();
+    this._hostileMeshes.clear();
     this.game.ui.hud.setPrompt(null);
   }
 
@@ -164,10 +170,24 @@ export class SpaceState {
       this.target = near;
     }
     if (near && (!this.target || near.distance < (this.target.distance ?? Infinity) - 60)) this.target = near;
+    // Hostiles within combat range also become a target for the dossier.
+    let closestHostile = null;
+    let closestHostileD = 1600;
+    for (const h of state.combat.hostiles) {
+      if (!h._mesh) continue;
+      const d = h._mesh.position.distanceTo(shipPos);
+      if (d < closestHostileD) { closestHostileD = d; closestHostile = h; }
+    }
+    if (closestHostile) {
+      const tDist = this.target ? this.target.object.getWorldPosition(new THREE.Vector3()).distanceTo(shipPos) : Infinity;
+      if (!this.target || this.target.kind === 'hostile' || closestHostileD < tDist * 0.6) {
+        this.target = this._hostileTargetInfo(closestHostile);
+      }
+    }
 
     // --- Scanning --------------------------------------------------------
     const bind = (action) => (typeof game.binding === 'function' ? game.binding(action) : DEFAULT_BINDINGS[action]);
-    if (input.justPressed(bind('scan')) && this.target) this._startScan(this.target);
+    if (input.justPressed(bind('scan')) && this.target && this.target.kind !== 'hostile') this._startScan(this.target);
     if (this.scanning) {
       this.scanProgress += dt / Math.max(0.05, state.shipSystem.scanDuration());
       if (this.scanProgress >= 1) this._completeScan();
@@ -226,6 +246,14 @@ export class SpaceState {
     }
 
     // --- Combat entities -------------------------------------------------
+    const ambush = state.combat.updateEncounters(dt, { nearStation: this._isNearStation(shipPos) });
+    if (ambush?.length) {
+      game.ui.notify(
+        this.i18n.t('combat.ambush'),
+        this.i18n.tp('hud.hostiles', ambush.length, { n: ambush.length }),
+        'danger'
+      );
+    }
     state.combat.update(dt);
     this._updateHostiles(dt);
 
@@ -242,6 +270,9 @@ export class SpaceState {
       const res = state.ftl.rescueTow();
       if (res.ok) {
         this.scene.build(state.location.system);
+        this.wreckMeshes.clear();
+        this.enemyBolts.clear();
+        this._hostileMeshes.clear();
         this.controls = new FlightControls(this.game.camera, this.scene.shipObject);
         this.controls.reset();
       } else {
@@ -278,16 +309,42 @@ export class SpaceState {
   // Targeting & scanning
   // ---------------------------------------------------------------------
 
+  _hostileTargetInfo(h) {
+    const kindName = this.i18n.t(`combat.kind.${h.kind}`);
+    return {
+      object: h._mesh,
+      kind: 'hostile',
+      data: h,
+      name: kindName,
+      label: this.i18n.t('combat.hostileHint'),
+      radius: h._mesh?.userData?.radius ?? 10,
+      distance: h._mesh ? h._mesh.position.distanceTo(this.scene.shipObject.position) : 0,
+      hostile: true,
+    };
+  }
+
+  _isNearStation(shipPos) {
+    const radius = this.game.state.combat.stationSafeRadius ?? 520;
+    for (const b of this.scene.bodies) {
+      if (b.kind !== 'station') continue;
+      if (b.object.getWorldPosition(new THREE.Vector3()).distanceTo(shipPos) < radius) return true;
+    }
+    return false;
+  }
+
   _cycleTarget() {
-    const candidates = this.scene.bodies.filter((b) => b.kind !== 'asteroid');
+    const state = this.game.state;
+    const bodies = this.scene.bodies.filter((b) => b.kind !== 'asteroid');
+    const hostiles = state.combat.hostiles.filter((h) => h._mesh).map((h) => this._hostileTargetInfo(h));
+    const candidates = [...hostiles, ...bodies];
     if (!candidates.length) return;
-    const idx = this.target ? candidates.findIndex((b) => b.name === this.target.name) : -1;
+    const idx = this.target ? candidates.findIndex((b) => b.data === this.target.data) : -1;
     this.target = candidates[(idx + 1) % candidates.length];
     this.game.ui.notify(this.i18n.t('state.target', { name: this.target.name }), this.target.label, 'info');
   }
 
   _startScan(body) {
-    if (this.scanning) return;
+    if (this.scanning || body.kind === 'hostile') return;
     const state = this.game.state;
     const dist = body.object.getWorldPosition(new THREE.Vector3()).distanceTo(this.scene.shipObject.position);
     const range = state.shipSystem.stats.scanRange * 900 + body.radius * 3;
@@ -412,32 +469,50 @@ export class SpaceState {
   _updateHostiles(dt) {
     const state = this.game.state;
     const shipPos = this.scene.shipObject.position;
-    for (const h of state.combat.hostiles) {
-      let mesh = h._mesh;
-      if (!mesh) {
-        mesh = new THREE.Mesh(
-          new THREE.OctahedronGeometry(4.5, 0),
-          new THREE.MeshStandardMaterial({ color: new THREE.Color(h.color), metalness: 0.7, roughness: 0.35, emissive: new THREE.Color(h.color).multiplyScalar(0.25) })
-        );
-        this.scene.root.add(mesh);
-        h._mesh = mesh;
-      }
-      mesh.position.set(h.position.x, h.position.y, h.position.z);
-      mesh.rotation.y += dt * 1.5;
-      mesh.rotation.x += dt * 0.8;
+    const activeIds = new Set(state.combat.hostiles.map((h) => h.id));
 
-      // Bolts hitting hostiles.
+    // Drop meshes for hostiles that died or disengaged since last frame.
+    for (const [id, mesh] of this._hostileMeshes) {
+      if (activeIds.has(id)) continue;
+      if (mesh.position.distanceTo(shipPos) < state.combat.disengageRange) {
+        const ex = makeExplosion();
+        ex.position.copy(mesh.position);
+        this.scene.root.add(ex);
+        this.explosions.push(ex);
+      }
+      this.scene.root.remove(mesh);
+      this._hostileMeshes.delete(id);
+    }
+
+    for (const h of state.combat.hostiles) {
+      let mesh = this._hostileMeshes.get(h.id);
+      if (!mesh) {
+        mesh = makeHostileShip(h.kind, h.color);
+        this.scene.root.add(mesh);
+        this._hostileMeshes.set(h.id, mesh);
+      }
+      h._mesh = mesh;
+      mesh.position.set(h.position.x, h.position.y, h.position.z);
+      mesh.lookAt(shipPos);
+      if (mesh.userData.spinPart) {
+        mesh.userData.spinPart.rotation.z += dt * 1.6;
+        mesh.userData.spinPart.rotation.y += dt * 0.7;
+      }
+
+      // Player bolts hitting hostiles (remove after loop via dead flag below).
       for (let i = this.bolts.length - 1; i >= 0; i--) {
         const bolt = this.bolts[i];
-        if (bolt.position.distanceTo(mesh.position) < 7) {
+        if (bolt.userData.dead) continue;
+        if (bolt.position.distanceTo(mesh.position) < (mesh.userData.radius ?? 10)) {
           state.combat.playerFire(h.id);
+          bolt.userData.dead = true;
           this.scene.root.remove(bolt);
-          this.bolts.splice(i, 1);
         }
       }
     }
+    this.bolts = this.bolts.filter((b) => !b.userData.dead);
 
-    // Expire bolts once they have flown beyond weapon range (not from scene origin).
+    // Expire player bolts once they have flown beyond weapon range.
     for (let i = this.bolts.length - 1; i >= 0; i--) {
       const bolt = this.bolts[i];
       bolt.position.addScaledVector(bolt.userData.velocity, dt);
@@ -447,6 +522,26 @@ export class SpaceState {
         this.scene.root.remove(bolt);
         this.bolts.splice(i, 1);
       }
+    }
+
+    // Sync visible enemy tracer bolts with CombatSystem.projectiles.
+    const liveShots = new Set(state.combat.projectiles.map((p) => p.id));
+    for (const [id, mesh] of this.enemyBolts) {
+      if (!liveShots.has(id)) {
+        this.scene.root.remove(mesh);
+        this.enemyBolts.delete(id);
+      }
+    }
+    for (const p of state.combat.projectiles) {
+      let mesh = this.enemyBolts.get(p.id);
+      if (!mesh) {
+        mesh = makeBolt(p.color || '#ff8844');
+        mesh.scale.setScalar(1.5);
+        this.scene.root.add(mesh);
+        this.enemyBolts.set(p.id, mesh);
+      }
+      mesh.position.set(p.position.x, p.position.y, p.position.z);
+      mesh.lookAt(p.position.x + p.velocity.x, p.position.y + p.velocity.y, p.position.z + p.velocity.z);
     }
 
     // Explosions.
@@ -460,18 +555,6 @@ export class SpaceState {
       if (ex.userData.life <= 0) {
         this.scene.root.remove(ex);
         this.explosions.splice(i, 1);
-      }
-    }
-
-    // Hostile destroyed -> explosion.
-    for (const h of [...state.combat.hostiles]) {
-      if (h.hp <= 0 && h._mesh) {
-        const ex = makeExplosion();
-        ex.position.copy(h._mesh.position);
-        this.scene.root.add(ex);
-        this.explosions.push(ex);
-        this.scene.root.remove(h._mesh);
-        h._mesh = null;
       }
     }
   }
@@ -615,9 +698,13 @@ export class SpaceState {
       cargoUsed: state.resources.used, cargoMax: state.resources.capacity,
       power: stats.powerOutput, powerDraw: stats.powerDraw,
       target: this.target ? {
-        name: this.target.name, label: this.target.label,
+        name: this.target.kind === 'hostile' ? this.i18n.t(`combat.kind.${this.target.data.kind}`) : this.target.name,
+        label: this.target.kind === 'hostile' ? '' : this.target.label,
         distance: this.target.object.getWorldPosition(new THREE.Vector3()).distanceTo(this.scene.shipObject.position),
         scanned: this.target.data?.scanned,
+        hostile: this.target.kind === 'hostile',
+        hp: this.target.data?.hp, maxHp: this.target.data?.maxHp,
+        shield: this.target.data?.shield, maxShield: this.target.data?.maxShield,
       } : null,
       scanning: this.scanning ? { name: this.scanning.name, progress: this.scanProgress } : null,
       combat: state.combat.hostiles.length,

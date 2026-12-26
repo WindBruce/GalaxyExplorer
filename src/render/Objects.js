@@ -578,6 +578,106 @@ export function makeShip(loadout = {}) {
   return group;
 }
 
+/** Hostile ship archetype model (nose along local +Z, matching lookAt). */
+export function makeHostileShip(kind = 'pirate', color = '#ff6b6b') {
+  const group = new THREE.Group();
+  group.name = `hostile:${kind}`;
+  const col = new THREE.Color(color);
+  const hullMat = new THREE.MeshStandardMaterial({
+    color: col.clone().multiplyScalar(0.55), metalness: 0.82, roughness: 0.38,
+    emissive: col.clone().multiplyScalar(0.18), emissiveIntensity: 1,
+  });
+  const darkMat = new THREE.MeshStandardMaterial({ color: 0x222834, metalness: 0.8, roughness: 0.5 });
+  const glowMat = new THREE.MeshBasicMaterial({ color: col });
+  let spinPart = null;
+  let radius = 10;
+
+  if (kind === 'drone') {
+    // Autonomous ring drone: core sphere + two orbital rings + sensor eye.
+    const core = new THREE.Mesh(new THREE.OctahedronGeometry(2.4, 0), glowMat);
+    group.add(core);
+    spinPart = new THREE.Group();
+    const ringA = new THREE.Mesh(new THREE.TorusGeometry(4.6, 0.35, 8, 36), hullMat);
+    const ringB = new THREE.Mesh(new THREE.TorusGeometry(5.8, 0.25, 8, 36), glowMat);
+    ringB.rotation.x = Math.PI / 3;
+    spinPart.add(ringA, ringB);
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * Math.PI * 2;
+      const pod = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1.8), darkMat);
+      pod.position.set(Math.cos(a) * 4.6, Math.sin(a) * 4.6, 0);
+      spinPart.add(pod);
+    }
+    group.add(spinPart);
+    radius = 7;
+  } else if (kind === 'ancient') {
+    // Ancient automaton: elongated crystal obelisk between concentric rings.
+    const core = new THREE.Mesh(new THREE.OctahedronGeometry(3.4, 0), hullMat);
+    core.scale.set(0.8, 0.8, 2.6);
+    group.add(core);
+    spinPart = new THREE.Group();
+    const r1 = new THREE.Mesh(new THREE.TorusGeometry(7, 0.3, 8, 48), glowMat);
+    const r2 = new THREE.Mesh(new THREE.TorusGeometry(9.5, 0.2, 8, 48), glowMat);
+    r2.rotation.y = Math.PI / 2.4;
+    spinPart.add(r1, r2);
+    group.add(spinPart);
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(1.2, 12, 8), glowMat);
+    eye.position.z = 7.5;
+    group.add(eye);
+    radius = 11;
+  } else if (kind === 'zealot') {
+    // Zealot interceptor: narrow spear nose, swept wing blades and a halo fin.
+    const body = new THREE.Mesh(new THREE.ConeGeometry(1.6, 14, 6), hullMat);
+    body.rotation.x = Math.PI / 2;
+    group.add(body);
+    for (const side of [-1, 1]) {
+      const blade = new THREE.Mesh(new THREE.BoxGeometry(8, 0.4, 3.2), hullMat);
+      blade.position.set(side * 4.6, 0, -2.5);
+      blade.rotation.y = side * 0.45;
+      group.add(blade);
+      const tip = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.7, 4), glowMat);
+      tip.position.set(side * 8, 0, -4.2);
+      group.add(tip);
+    }
+    const fin = new THREE.Mesh(new THREE.BoxGeometry(0.3, 4.5, 4), darkMat);
+    fin.position.set(0, 1.8, -3);
+    group.add(fin);
+    radius = 10;
+  } else {
+    // Pirate raider: chunky fuselage, forward guns and broad cockpit.
+    const hull = new THREE.Mesh(new THREE.BoxGeometry(4.2, 2.6, 10), hullMat);
+    group.add(hull);
+    const nose = new THREE.Mesh(new THREE.ConeGeometry(2.2, 4.5, 4), hullMat);
+    nose.rotation.x = Math.PI / 2;
+    nose.rotation.z = Math.PI / 4;
+    nose.position.z = 7;
+    group.add(nose);
+    for (const side of [-1, 1]) {
+      const wing = new THREE.Mesh(new THREE.BoxGeometry(7, 0.45, 3.4), hullMat);
+      wing.position.set(side * 5, -0.2, -1.5);
+      wing.rotation.y = side * -0.2;
+      group.add(wing);
+      const gun = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 6, 8), darkMat);
+      gun.rotation.x = Math.PI / 2;
+      gun.position.set(side * 6.8, -0.2, 1);
+      group.add(gun);
+      const thruster = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.3, 2.6, 10), glowMat);
+      thruster.rotation.x = Math.PI / 2;
+      thruster.position.set(side * 2.2, 0, -5.5);
+      group.add(thruster);
+    }
+    radius = 11;
+  }
+
+  const glow = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: makeGlowTexture(color, 0.4), color: col,
+    blending: THREE.AdditiveBlending, transparent: true, opacity: 0.65, depthWrite: false,
+  }));
+  glow.scale.set(radius * 2.6, radius * 2.6, 1);
+  group.add(glow);
+  group.userData = { kind: 'hostile', archetype: kind, radius, spinPart, glow };
+  return group;
+}
+
 /** Mining/extraction laser beam. */
 export function makeBeam(color = '#ffaa33', length = 600) {
   const geom = new THREE.CylinderGeometry(0.22, 0.5, length, 6, 1, true);

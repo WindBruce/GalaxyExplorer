@@ -37,8 +37,17 @@ export class CombatSystem {
     this.hostiles = [];
     /** @type {Array<object>} wrecks waiting to be scooped */
     this.wrecks = [];
+    /** @type {Array<object>} in-flight hostile bolts (plain positions/velocities) */
+    this.projectiles = [];
     this._idCounter = 0;
+    this._projCounter = 0;
     this.disengageRange = 2400;
+    this.stationSafeRadius = 520;
+    this.gracePeriod = 35;
+    this.graceRemaining = this.gracePeriod;
+    this.encounterClock = 0;
+    this._encounterSystemId = null;
+    this._encountersRolled = 0;
   }
 
   get templates() {
@@ -59,10 +68,7 @@ export class CombatSystem {
     const system = this.state.location.system;
     let kind = type;
     if (!kind) {
-      const options = ['pirate', 'drone'];
-      if (system?.regionId === 'unknownRegions') options.push('ancient');
-      if (system?.civId === 'vherrathi') options.push('zealot');
-      kind = rng.pick(options);
+      kind = this.pickEncounterKind(system, rng) ?? 'pirate';
     }
     const tpl = this.template(kind);
     const playerPos = this.state.location.position ?? { x: 0, y: 0, z: 0 };
@@ -102,7 +108,101 @@ export class CombatSystem {
 
   clear() {
     this.hostiles = [];
+    this.projectiles = [];
+    this.encounterClock = 0;
     this.state.bus.emit('combat:ended', {});
+  }
+
+  /** Grant post-jump / post-load protection from ambient encounters. */
+  enterGrace(seconds = this.gracePeriod) {
+    this.graceRemaining = Math.max(this.graceRemaining ?? 0, seconds);
+    this.encounterClock = 0;
+  }
+
+  /** Combined 0..1 risk from system danger, region hazard and local reputation. */
+  encounterRisk(system = this.state.location.system) {
+    if (!system) return 0;
+    const region = this.state.galaxy?.regions?.find((r) => r.id === system.regionId);
+    const sysDanger = Math.max(0, Math.min(1, system.danger ?? 0.3));
+    const regDanger = Math.max(0, Math.min(1, region?.hazard ?? 0.4));
+    let risk = sysDanger * 0.55 + regDanger * 0.45;
+    if (system.regionId === 'unknownRegions') risk = Math.max(risk, 0.85);
+    if (system.civId) {
+      const rep = this.state.civs?.get(system.civId)?.reputation ?? 0;
+      if (rep < -0.15) risk += Math.min(0.25, (-0.15 - rep) * 0.6);
+      else if (rep > 0.4) risk -= 0.06;
+    }
+    return Math.max(0, Math.min(1, risk));
+  }
+
+  /** Mean seconds between ambient encounters (Infinity inside safety bubbles). */
+  encounterInterval(system, { nearStation = false } = {}) {
+    if (!system || nearStation) return Infinity;
+    let interval = 210 - this.encounterRisk(system) * 155;
+    if (system.civId) {
+      const rep = this.state.civs?.get(system.civId)?.reputation ?? 0;
+      if (rep < -0.15) interval *= 1 - Math.min(0.3, (-0.15 - rep) * 0.8);
+    }
+    return Math.max(30, interval);
+  }
+
+  /** Weighted archetype pool for a system; gated archetypes stay 0. */
+  encounterWeights(system = this.state.location.system) {
+    const weights = { pirate: 1, drone: 0.8, zealot: 0, ancient: 0 };
+    const vhRep = this.state.civs?.get('vherrathi')?.reputation ?? 0;
+    if (vhRep <= -0.4) weights.zealot = system?.civId === 'vherrathi' ? 4 : 1.5;
+    const ruins = system?.ruins?.length ?? 0;
+    if (system?.regionId === 'unknownRegions' || ruins >= 2) {
+      weights.ancient = system?.regionId === 'unknownRegions' ? 2.5 : 1.2;
+    }
+    return weights;
+  }
+
+  pickEncounterKind(system, rng = new Rng(this.state.galaxy.seed)) {
+    const weights = this.encounterWeights(system);
+    const entries = Object.entries(weights).filter(([, w]) => w > 0);
+    if (!entries.length) return null;
+    const total = entries.reduce((s, [, w]) => s + w, 0);
+    let roll = rng.float(0, total);
+    for (const [kind, w] of entries) {
+      roll -= w;
+      if (roll <= 0) return kind;
+    }
+    return entries[entries.length - 1][0];
+  }
+
+  /**
+   * Advance the ambient encounter timer. Deterministic for a given sequence
+   * of dt steps, context flags and state seed. Returns the spawned ships or null.
+   */
+  updateEncounters(dt, { nearStation = false, system = this.state.location.system } = {}) {
+    if (!system || !Number.isFinite(dt) || dt <= 0) return null;
+    if (this._encounterSystemId !== system.id) {
+      this._encounterSystemId = system.id;
+      this.encounterClock = 0;
+      this.graceRemaining = Math.max(this.graceRemaining, this.gracePeriod);
+    }
+    if (this.inCombat) {
+      // Cool down from scratch after each fight so encounters never chain.
+      this.encounterClock = 0;
+      return null;
+    }
+    if (this.graceRemaining > 0) {
+      this.graceRemaining = Math.max(0, this.graceRemaining - dt);
+      return null;
+    }
+    if (nearStation || this.state.ship?.destroyed || this.state.events?.current) return null;
+    const interval = this.encounterInterval(system, { nearStation });
+    if (!Number.isFinite(interval)) return null;
+    this.encounterClock += dt;
+    if (this.encounterClock < interval) return null;
+    this.encounterClock = 0;
+    const n = this._encountersRolled++;
+    const rng = new Rng((this.state.galaxy.seed ^ hashString(`${system.id}:enc:${n}`)) >>> 0);
+    const kind = this.pickEncounterKind(system, rng);
+    if (!kind) return null;
+    const count = kind === 'ancient' ? 1 : rng.int(1, this.encounterRisk(system) > 0.65 ? 3 : 2);
+    return this.spawn(count, kind);
   }
 
   /** Player fires at the nearest hostile in front. Returns hit info. */
@@ -193,9 +293,10 @@ export class CombatSystem {
     return this.salvageWreck(best.id);
   }
 
-  /** Advance combat: hostiles approach and fire. Player can outrun them. */
+  /** Advance combat: hostiles approach, fire visible bolts and bolts fly. */
   update(dt) {
-    if (!this.hostiles.length) return;
+    if (!this.hostiles.length && !this.projectiles.length) return;
+    const hadHostiles = this.hostiles.length > 0;
     const playerPos = this.state.location.position ?? { x: 0, y: 0, z: 0 };
     const hazardResist = this.state.shipSystem.stats.hazardResist ?? 1;
     const still = [];
@@ -220,20 +321,63 @@ export class CombatSystem {
       if (h.fireCooldown <= 0 && dist < range) {
         h.fireCooldown = h.fireInterval ?? 1.4;
         const dmg = h.damage / Math.max(0.4, hazardResist * 0.8);
-        this.state.ship.applyDamage(dmg);
-        this.state.bus.emit('combat:playerHit', { damage: dmg, hull: this.state.ship.hull, shield: this.state.ship.shield });
+        const speed = 520;
+        const shot = {
+          id: `p_${this._projCounter++}`,
+          owner: h.id,
+          kind: h.kind,
+          color: h.color,
+          position: { x: h.position.x, y: h.position.y, z: h.position.z },
+          velocity: { x: (dx / dist) * speed, y: (dy / dist) * speed, z: (dz / dist) * speed },
+          damage: dmg,
+          life: 3.2,
+          maxDist: range * 1.4,
+          travelled: 0,
+        };
+        this.projectiles.push(shot);
+        this.state.bus.emit('combat:enemyShot', { id: shot.id, owner: h.id, kind: h.kind });
       }
       still.push(h);
     }
     this.hostiles = still;
-    if (!this.hostiles.length) this.state.bus.emit('combat:ended', {});
+    if (hadHostiles && !this.hostiles.length) this.state.bus.emit('combat:ended', {});
+
+    // Advance hostile bolts; damage is applied only on actual impact.
+    const flying = [];
+    for (const p of this.projectiles) {
+      const ox = p.position.x, oy = p.position.y, oz = p.position.z;
+      const nx = ox + p.velocity.x * dt, ny = oy + p.velocity.y * dt, nz = oz + p.velocity.z * dt;
+      p.position = { x: nx, y: ny, z: nz };
+      p.travelled += Math.hypot(p.velocity.x, p.velocity.y, p.velocity.z) * dt;
+      p.life -= dt;
+      // Closest point on segment [old, new] to the player ship avoids tunnelling.
+      const sx = nx - ox, sy = ny - oy, sz = nz - oz;
+      const len2 = sx * sx + sy * sy + sz * sz || 1;
+      const t = Math.max(0, Math.min(1,
+        ((playerPos.x - ox) * sx + (playerPos.y - oy) * sy + (playerPos.z - oz) * sz) / len2));
+      const cx = ox + sx * t, cy = oy + sy * t, cz = oz + sz * t;
+      const hitDist = Math.hypot(playerPos.x - cx, playerPos.y - cy, playerPos.z - cz);
+      if (hitDist < 15) {
+        this.state.ship.applyDamage(p.damage);
+        this.state.bus.emit('combat:playerHit', { damage: p.damage, hull: this.state.ship.hull, shield: this.state.ship.shield });
+        continue;
+      }
+      if (p.life <= 0 || p.travelled > p.maxDist) continue;
+      flying.push(p);
+    }
+    this.projectiles = flying;
   }
 
-  /** Remove every hostile and wreck, and restart the id counter. */
+  /** Remove every hostile, projectile and wreck, and restart the id counter. */
   reset() {
     this.hostiles = [];
     this.wrecks = [];
+    this.projectiles = [];
     this._idCounter = 0;
+    this._projCounter = 0;
+    this.encounterClock = 0;
+    this.graceRemaining = this.gracePeriod;
+    this._encounterSystemId = null;
   }
 
   serialize() {
@@ -249,6 +393,10 @@ export class CombatSystem {
     // meshes, and an entry without a position would break the frame loop.
     this.hostiles = (data?.hostiles ?? []).filter(isEntity).map(persistent);
     this.wrecks = (data?.wrecks ?? []).filter(isEntity).map(persistent);
+    this.projectiles = [];
+    this.encounterClock = 0;
+    this.graceRemaining = this.gracePeriod;
+    this._encounterSystemId = null;
     // Ids must stay unique after a load (wrecks are named after their
     // hostile): take the saved counter, but never start below what the
     // restored hostiles already use.
