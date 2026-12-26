@@ -531,6 +531,7 @@
   "combat.noWeapon": "No weapon mounted",
   "combat.noTarget": "No hostile target",
   "combat.noWreck": "No wreck in range",
+  "prompt.salvageWreck": "[E] Salvage {resource} x{qty} ({dist}u)",
   "combat.outOfRange": "Out of weapon range",
   "combat.outOfRangeBody": "Nearest hostile is {n} units away (weapon range {r}).",
   "menu.backToFlight": "RESUME FLIGHT",

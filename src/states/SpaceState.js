@@ -7,12 +7,13 @@
 import * as THREE from '../../vendor/three.module.js';
 import { SpaceScene } from '../render/SpaceScene.js';
 import { FlightControls } from '../render/FlightControls.js';
-import { makeBeam, makeBolt, makeExplosion, makeGlowTexture } from '../render/Objects.js';
+import { makeBeam, makeBolt, makeExplosion, makeGlowTexture, makeWreck } from '../render/Objects.js';
 import { EventSystem } from '../sim/EventSystem.js';
 import { DEFAULT_BINDINGS } from '../ui/Settings.js';
 
 const LAND_DISTANCE_FACTOR = 2.6;
 const DOCK_DISTANCE = 150;
+const SALVAGE_RANGE = 160;
 const SCAN_RANGE_FACTOR = 6.0;
 
 export class SpaceState {
@@ -34,6 +35,8 @@ export class SpaceState {
     this.explosions = [];
     this.landPrompt = null;
     this.dockPrompt = null;
+    this.wreckMeshes = new Map();
+    this.salvageTarget = null;
     this.eventTimer = 30;
     this.time = 0;
   }
@@ -68,6 +71,8 @@ export class SpaceState {
     // to the old scene and has to go. A forced re-entry (a loaded save) skips
     // exit(), so this cannot be left to exit() alone.
     for (const h of state.combat.hostiles) h._mesh = null;
+    this.wreckMeshes.clear();
+    this.salvageTarget = null;
     game.scene.add(scene.root);
 
     this.controls = new FlightControls(game.camera, scene.shipObject);
@@ -108,6 +113,8 @@ export class SpaceState {
     this.mining = false;
     this.target = null;
     this.scanning = null;
+    this.wreckMeshes.clear();
+    this.salvageTarget = null;
     this.game.ui.hud.setPrompt(null);
   }
 
@@ -210,6 +217,7 @@ export class SpaceState {
     }
 
     // --- Landing / docking prompts ---------------------------------------
+    this._updateWrecks(dt, shipPos);
     this._updatePrompts(shipPos);
 
     if (input.justPressed(bind('land'))) {
@@ -241,8 +249,15 @@ export class SpaceState {
       }
     }
     if (input.justPressed('KeyE')) {
-      const scoop = state.combat.salvageNearest(140);
-      if (scoop.ok) game.audio?.sfx('ui');
+      const scoop = state.combat.salvageNearest(SALVAGE_RANGE);
+      if (scoop.ok) {
+        game.audio?.sfx('ui');
+        game.ui.notify(
+          this.i18n.t('notify.salvage'),
+          this.i18n.t('notify.salvageBody', { n: scoop.qty, name: this.i18n.content('resource', scoop.resource, scoop.resource) }),
+          'good'
+        );
+      }
     }
 
     // --- Dynamic events ---------------------------------------------------
@@ -465,6 +480,40 @@ export class SpaceState {
   // Landing, docking, prompts
   // ---------------------------------------------------------------------
 
+  /** Sync visible wreck debris + beacons with CombatSystem.wrecks. */
+  _updateWrecks(dt, shipPos) {
+    const wrecks = this.game.state.combat.wrecks;
+    const live = new Set(wrecks.map((w) => w.id));
+    for (const [id, mesh] of this.wreckMeshes) {
+      if (!live.has(id)) {
+        this.scene.root.remove(mesh);
+        this.wreckMeshes.delete(id);
+      }
+    }
+    let best = null;
+    let bestD = SALVAGE_RANGE;
+    for (const w of wrecks) {
+      let mesh = this.wreckMeshes.get(w.id);
+      if (!mesh) {
+        let seed = 0;
+        for (let i = 0; i < w.id.length; i++) seed = (seed * 31 + w.id.charCodeAt(i)) >>> 0;
+        mesh = makeWreck(seed);
+        this.scene.root.add(mesh);
+        this.wreckMeshes.set(w.id, mesh);
+      }
+      mesh.position.set(w.position.x, w.position.y, w.position.z);
+      mesh.userData.ring.rotation.y += dt * 0.9;
+      mesh.userData.ring.rotation.x = 0.6 + Math.sin(this.time * 1.4) * 0.2;
+      mesh.userData.glow.material.opacity = 0.7 + Math.sin(this.time * 4) * 0.25;
+      const d = Math.hypot(w.position.x - shipPos.x, w.position.y - shipPos.y, w.position.z - shipPos.z);
+      if (d < bestD) {
+        bestD = d;
+        best = { wreck: w, distance: d };
+      }
+    }
+    this.salvageTarget = best;
+  }
+
   _updatePrompts(shipPos) {
     this.landPrompt = null;
     this.dockPrompt = null;
@@ -493,6 +542,14 @@ export class SpaceState {
         const d = world.distanceTo(shipPos);
         if (d < b.radius * 1.2) prompt = this.i18n.t('state.scanAnomaly', { name: b.data.name });
       }
+    }
+    if (this.salvageTarget) {
+      const w = this.salvageTarget.wreck;
+      prompt = this.i18n.t('prompt.salvageWreck', {
+        resource: this.i18n.content('resource', w.resource, w.resource),
+        qty: w.qty,
+        dist: Math.round(this.salvageTarget.distance),
+      });
     }
     this.game.ui.hud.setPrompt(prompt);
   }

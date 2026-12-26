@@ -531,6 +531,7 @@
   "combat.noWeapon": "未安装武器",
   "combat.noTarget": "没有敌对目标",
   "combat.noWreck": "附近没有残骸",
+  "prompt.salvageWreck": "[E] 打捞 {resource} ×{qty}（距离 {dist} 单位）",
   "combat.outOfRange": "超出武器射程",
   "combat.outOfRangeBody": "最近敌对目标距离 {n} 单位（武器射程 {r}）。",
   "menu.backToFlight": "返回飞行",

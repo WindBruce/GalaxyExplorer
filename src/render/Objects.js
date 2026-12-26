@@ -624,6 +624,41 @@ export function makeExplosion() {
   return group;
 }
 
+/** Salvageable wreck: broken hull chunks + a pulsing beacon ring and glow. */
+export function makeWreck(seed = 1) {
+  const group = new THREE.Group();
+  group.name = `wreck:${seed}`;
+  const hullMat = new THREE.MeshStandardMaterial({
+    color: 0x5a6472, metalness: 0.85, roughness: 0.5,
+    emissive: new THREE.Color('#1a1010'), emissiveIntensity: 0.5,
+  });
+  const chunkA = new THREE.Mesh(new THREE.BoxGeometry(8, 2.4, 3.6), hullMat);
+  chunkA.rotation.set(0.4, 0.3, 0.7);
+  const chunkB = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.5, 6.5, 8), hullMat);
+  chunkB.position.set(3.6, -0.8, 2.2);
+  chunkB.rotation.set(1.2, 0.2, -0.6);
+  const core = new THREE.Mesh(
+    new THREE.OctahedronGeometry(1.4, 0),
+    new THREE.MeshBasicMaterial({ color: 0xffc266 })
+  );
+  const ring = new THREE.Mesh(
+    new THREE.TorusGeometry(10, 0.18, 8, 48),
+    new THREE.MeshBasicMaterial({
+      color: 0xffc266, transparent: true, opacity: 0.8,
+      blending: THREE.AdditiveBlending, depthWrite: false,
+    })
+  );
+  const glow = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: makeGlowTexture('#ffb347', 0.25), color: 0xffb347,
+    blending: THREE.AdditiveBlending, transparent: true, depthWrite: false,
+  }));
+  glow.scale.set(30, 30, 1);
+  glow.position.y = 5;
+  group.add(chunkA, chunkB, core, ring, glow);
+  group.userData = { kind: 'wreck', radius: 12, ring, glow, core };
+  return group;
+}
+
 /** Scan pulse ring that expands around a target. */
 export function makeScanPulse(color = '#66ffee') {
   const mesh = new THREE.Mesh(
