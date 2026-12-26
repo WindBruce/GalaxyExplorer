@@ -23,6 +23,23 @@ export class MainMenu {
     document.getElementById('btn-load').onclick = () => this.showSaves();
     document.getElementById('btn-help').onclick = () => this.showHelp();
     document.getElementById('btn-saves-back').onclick = () => this.showMain();
+    const menuImport = document.getElementById('btn-menu-import');
+    if (menuImport) menuImport.onclick = () => {
+      const input = document.getElementById('menu-import-file');
+      if (input) { input.value = ''; input.click(); }
+    };
+    const menuFile = document.getElementById('menu-import-file');
+    if (menuFile) menuFile.onchange = async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const res = await this.game.importSaveFile(file);
+      const st = document.getElementById('menu-io-status');
+      if (st) {
+        st.textContent = res.ok
+          ? this.i18n.t('save.importOk')
+          : `${this.i18n.t('save.importFailed')}: ${res.reason ?? this.game.state?.lastLoadError ?? ''}`;
+      }
+    };
     document.getElementById('btn-help-back').onclick = () => this.showMain();
     this.langRow = document.getElementById('menu-lang');
     if (this.langRow) {
@@ -128,16 +145,24 @@ export class MainMenu {
         );
         if (res.ok) this.hide();
       };
+      const exp = h('button', 'btn small', this.i18n.t('save.exportBtn'));
+      exp.onclick = () => {
+        const res = this.game.save.exportSlotFile(s.slot);
+        const st = document.getElementById('menu-io-status');
+        if (st) st.textContent = res.ok ? this.i18n.t('save.exportOk') : `${this.i18n.t('save.exportFailed')}: ${res.reason ?? ''}`;
+      };
       const del = h('button', 'btn small danger', this.i18n.t('menu.slotDel'));
       del.onclick = () => {
         this.game.save.remove(s.slot);
         this.showSaves();
       };
-      actions.append(load, del);
+      actions.append(load, exp, del);
       row.append(info, actions);
       list.appendChild(row);
     }
     if (!any) list.appendChild(h('div', 'card-sub', this.i18n.t('menu.savesEmpty')));
+    const st = document.getElementById('menu-io-status');
+    if (st) st.textContent = '';
   }
 
   showHelp() {

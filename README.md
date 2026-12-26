@@ -41,7 +41,7 @@ Docs: [`docs/design.md`](docs/design.md) (the game) ·
 | Quests | 14 quests with typed objectives and unlock chains |
 | Dialogue | Branching trees gated on reputation, capability and flags |
 | Technology tree | 55 techs in 10 categories, incl. artifact-gated reconstruction |
-| Save / load | 4 slots + autosave + JSON export/import |
+| Save / load | 4 slots + autosave + JSON export/import buttons in the pause menu and main-menu save screen (per-slot export, failure reason from `lastLoadError`) |
 
 Plus the things that hold it together: a Galactic Civilization Archive, an
 archaeology journal with hypothesis/confirmation evidence, a reconstructed

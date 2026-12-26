@@ -88,29 +88,62 @@ export class SaveSystem {
     storage()?.removeItem(PREFIX + slot);
   }
 
-  /** Export a save as a downloadable JSON file (browser only). */
-  exportFile(state, filename = 'galaxy-explorer-save.json') {
-    if (typeof document === 'undefined') return { ok: false, reason: 'Not in a browser' };
-    const payload = JSON.stringify(state.serialize(), null, 2);
+  /** Serialised save as pretty JSON text. */
+  exportJSON(state) {
+    return JSON.stringify(state.serialize(), null, 2);
+  }
+
+  _download(payload, filename) {
+    if (typeof document === 'undefined' || typeof URL === 'undefined' || !URL.createObjectURL) {
+      return { ok: false, reason: 'Download unavailable in this environment' };
+    }
     const blob = new Blob([payload], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
     a.download = filename;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 5000);
+    a.style.display = 'none';
+    document.body?.appendChild(a);
+    // jsdom logs an unimplemented navigation error when an <a download> is clicked.
+    if (/jsdom/i.test(typeof navigator !== 'undefined' ? navigator.userAgent ?? '' : '')) {
+      a.addEventListener('click', (e) => e.preventDefault(), { once: true });
+    }
+    try {
+      a.click();
+    } catch (err) {
+      a.remove();
+      URL.revokeObjectURL?.(url);
+      return { ok: false, reason: String(err) };
+    }
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL?.(url), 5000);
     return { ok: true, bytes: payload.length };
   }
 
-  /** Import a save from a JSON string. */
+  /** Export the live game state as a downloadable JSON file (browser only). */
+  exportFile(state, filename = 'galaxy-explorer-save.json') {
+    return this._download(this.exportJSON(state), filename);
+  }
+
+  /** Export a stored localStorage slot verbatim (without touching live state). */
+  exportSlotFile(slot) {
+    const raw = storage()?.getItem(PREFIX + slot);
+    if (!raw) return { ok: false, reason: 'Empty slot' };
+    let pretty = raw;
+    try { pretty = JSON.stringify(JSON.parse(raw), null, 2); } catch { /* keep raw */ }
+    return this._download(pretty, `galaxy-explorer-${slot}.json`);
+  }
+
+  /** Import a save from a JSON string; failures always record lastLoadError. */
   importJSON(state, text) {
     try {
       const parsed = JSON.parse(text);
-      return state.deserialize(parsed)
-        ? { ok: true }
-        : { ok: false, reason: state.lastLoadError ?? 'Corrupt save' };
+      if (state.deserialize(parsed)) return { ok: true };
+      return { ok: false, reason: state.lastLoadError ?? 'Corrupt save' };
     } catch (err) {
-      return { ok: false, reason: String(err) };
+      const reason = String(err?.message ?? err);
+      state.lastLoadError = reason;
+      return { ok: false, reason };
     }
   }
 }

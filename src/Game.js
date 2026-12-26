@@ -389,6 +389,8 @@ export class Game {
     const layer = document.getElementById('pause-layer');
     if (layer) layer.textContent = this.i18n.t('pause.layer');
     if (value) {
+      const ioStatus = document.getElementById('pause-io-status');
+      if (ioStatus) ioStatus.textContent = '';
       this.input.exitPointerLock();
     } else if (lock) {
       this.tryLockPointer();
@@ -419,6 +421,75 @@ export class Game {
     document.getElementById('btn-settings').onclick = () => {
       this.ui.settings.open();
     };
+    document.getElementById('btn-pause-export').onclick = () => {
+      const res = this.exportSaveFile();
+      const st = document.getElementById('pause-io-status');
+      if (st) st.textContent = res.ok ? this.i18n.t('save.exportOk') : `${this.i18n.t('save.exportFailed')}: ${res.reason ?? ''}`;
+    };
+    document.getElementById('btn-pause-import').onclick = () => {
+      const input = document.getElementById('pause-import-file');
+      if (input) { input.value = ''; input.click(); }
+    };
+    document.getElementById('pause-import-file').onchange = async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const res = await this.importSaveFile(file);
+      const st = document.getElementById('pause-io-status');
+      if (st) {
+        st.textContent = res.ok
+          ? this.i18n.t('save.importOk')
+          : `${this.i18n.t('save.importFailed')}: ${res.reason ?? this.state.lastLoadError ?? ''}`;
+      }
+    };
+  }
+
+  /** Export the running game state as a JSON download. */
+  exportSaveFile() {
+    const id = this.state?.location?.systemId ?? 'save';
+    const res = this.save.exportFile(this.state, `galaxy-explorer-${id}.json`);
+    this.ui.notify(
+      res.ok ? this.i18n.t('save.exportOk') : this.i18n.t('save.exportFailed'),
+      res.ok ? this.i18n.t('save.exportOkBody', { kb: (res.bytes / 1024).toFixed(1) }) : String(res.reason ?? ''),
+      res.ok ? 'good' : 'danger'
+    );
+    return res;
+  }
+
+  /** Import a JSON save string into the running state and rebuild the scene. */
+  importSaveText(text) {
+    const res = this.save.importJSON(this.state, text);
+    if (res.ok) {
+      this._setPaused(false, { lock: false });
+      this.ui.menu.hide();
+      this.ui.hud.setSystem(this.state.location.system);
+      this.states.change(this.state.location.mode === 'surface' ? 'surface' : 'space', null, true);
+      this.tryLockPointer();
+      this.ui.notify(this.i18n.t('save.importOk'), '', 'good');
+    } else {
+      this.ui.notify(this.i18n.t('save.importFailed'), res.reason ?? this.state.lastLoadError ?? '', 'danger');
+    }
+    return res;
+  }
+
+  /** Read a File chosen in an <input type=file> and import it as JSON. */
+  async importSaveFile(file) {
+    if (!file) return { ok: false, reason: 'No file selected' };
+    try {
+      const text = typeof file.text === 'function'
+        ? await file.text()
+        : await new Promise((resolve, reject) => {
+          const r = new FileReader();
+          r.onload = () => resolve(String(r.result));
+          r.onerror = () => reject(r.error);
+          r.readAsText(file);
+        });
+      return this.importSaveText(text);
+    } catch (err) {
+      const reason = String(err?.message ?? err);
+      if (this.state) this.state.lastLoadError = reason;
+      this.ui.notify(this.i18n.t('save.importFailed'), reason, 'danger');
+      return { ok: false, reason };
+    }
   }
 
   start() {

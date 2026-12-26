@@ -136,6 +136,9 @@
       <div class="menu-box hidden" id="menu-saves">
         <div class="menu-heading" data-i18n="menu.loadHeading">LOAD SAVE</div>
         <div id="save-slots"></div>
+        <button class="btn" id="btn-menu-import" data-i18n="save.importJson">IMPORT SAVE (JSON)</button>
+        <input type="file" id="menu-import-file" accept=".json,application/json" class="hidden" />
+        <div class="card-sub" id="menu-io-status"></div>
         <button class="btn" id="btn-saves-back" data-i18n="menu.back">BACK</button>
       </div>
       <div class="menu-box hidden" id="menu-help">
@@ -164,6 +167,10 @@
       <button class="btn big" id="btn-resume" data-i18n="pause.resume">RESUME</button>
       <button class="btn big" id="btn-save" data-i18n="pause.save">SAVE GAME</button>
       <button class="btn big" id="btn-pause-load" data-i18n="pause.load">LOAD SAVE</button>
+      <button class="btn big" id="btn-pause-export" data-i18n="save.exportJson">EXPORT SAVE (JSON)</button>
+      <button class="btn big" id="btn-pause-import" data-i18n="save.importJson">IMPORT SAVE (JSON)</button>
+      <input type="file" id="pause-import-file" accept=".json,application/json" class="hidden" />
+      <div class="card-sub" id="pause-io-status"></div>
       <button class="btn big" id="btn-settings" data-i18n="settings.title">SETTINGS</button>
       <button class="btn big" id="btn-pause-help" data-i18n="pause.controls">CONTROLS</button>
       <button class="btn big danger" id="btn-quit" data-i18n="pause.quit">ABANDON EXPEDITION</button>

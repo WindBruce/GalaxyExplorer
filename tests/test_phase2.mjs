@@ -14,6 +14,9 @@ import { Rng } from '../src/core/Random.js';
 import { HUD } from '../src/ui/HUD.js';
 import { GalaxyMapScene } from '../src/render/GalaxyMapScene.js';
 import { GalacticMapUI } from '../src/ui/GalacticMapUI.js';
+import { SaveSystem } from '../src/core/SaveSystem.js';
+import { MainMenu } from '../src/ui/MainMenu.js';
+import { Game } from '../src/Game.js';
 import { SpaceState } from '../src/states/SpaceState.js';
 import { installDom } from './helpers/dom.mjs';
 
@@ -280,6 +283,79 @@ test('reopening the galactic map restores filter button highlight classes', asyn
     scene.setFilter({ jumpable: true });
     ui.show(scene, mapState);
     assert.equal(document.getElementById('map-filter-jumpable').classList.contains('primary'), true);
+  } finally {
+    dom.restore();
+  }
+});
+
+test('SaveSystem JSON export/import round-trips and records lastLoadError on failure', async (t) => {
+  const dom = await installDom('index.html');
+  if (!dom) return t.skip('jsdom unavailable');
+  try {
+    const state = freshState('json-export');
+    state.player.credits = 54321;
+    state.galaxy.toggleBookmark(state.galaxy.allSystems()[5].id);
+    const saves = new SaveSystem();
+    const text = saves.exportJSON(state);
+    assert.ok(text.includes('"credits": 54321'));
+    const dl = saves.exportFile(state, 'test-save.json');
+    assert.equal(dl.ok, true, 'browser download path works');
+
+    const target = freshState('json-import-target');
+    assert.equal(saves.importJSON(target, text).ok, true);
+    assert.equal(target.player.credits, 54321);
+    assert.equal(target.galaxy.bookmarks.size, 1);
+
+    const badJson = saves.importJSON(target, '{not json');
+    assert.equal(badJson.ok, false);
+    assert.ok(target.lastLoadError, 'parse failure sets lastLoadError');
+
+    const badVer = saves.importJSON(target, JSON.stringify({ ...JSON.parse(text), version: 999 }));
+    assert.equal(badVer.ok, false);
+    assert.equal(target.lastLoadError, badVer.reason, 'validation failure exposes lastLoadError');
+
+    // Pause-menu Game methods and main-menu buttons surface failures and load valid files.
+    const notifications = [];
+    const gameStub = Object.assign(Object.create(Game.prototype), {
+      state: target,
+      save: saves,
+      i18n: new I18n().load(packs),
+      ui: {
+        notify: (title, body, kind) => notifications.push({ title, body, kind }),
+        menu: { hide() {}, show() {}, showSaves: MainMenu.prototype.showSaves },
+        hud: { setSystem() {} },
+      },
+      states: { change() {} },
+      _setPaused() {},
+      tryLockPointer() { return true; },
+    });
+    gameStub.i18n.locale = 'zh';
+    const okImport = await Game.prototype.importSaveFile.call(gameStub, { text: async () => text });
+    assert.equal(okImport.ok, true, 'importSaveFile imports valid JSON file objects');
+
+    const beforeCredits = target.player.credits;
+    const badImport = await Game.prototype.importSaveFile.call(gameStub, { text: async () => '{"version":' });
+    assert.equal(badImport.ok, false);
+    assert.equal(target.player.credits, beforeCredits, 'failed import leaves current game untouched');
+    assert.ok(target.lastLoadError.length > 0);
+
+    // Main menu slot rows expose export + menu import shows lastLoadError on failure.
+    saves.save('slot1', target);
+    const menu = new MainMenu(gameStub);
+    gameStub.ui.menu = menu;
+    menu.showSaves();
+    assert.ok(document.getElementById('menu-saves').querySelectorAll('.save-slot .s-actions button').length >= 3);
+    gameStub.importSaveFile = (file) => Game.prototype.importSaveFile.call(gameStub, file);
+    await document.getElementById('menu-import-file').onchange({ target: { files: [{ text: async () => 'nope' }], value: 'x' } });
+    assert.ok(document.getElementById('menu-io-status').textContent.includes(target.lastLoadError));
+
+    Game.prototype._bindPauseButtons.call(gameStub);
+    await document.getElementById('pause-import-file').onchange({ target: { files: [{ text: async () => '{"broken"' }], value: 'x' } });
+    const pauseStatus = document.getElementById('pause-io-status').textContent;
+    assert.ok(pauseStatus.length > 0 && pauseStatus.includes(target.lastLoadError), `pause status shows lastLoadError: ${pauseStatus}`);
+    document.getElementById('btn-pause-export').onclick();
+    assert.ok(document.getElementById('pause-io-status').textContent.length > 0);
+    saves.remove('slot1');
   } finally {
     dom.restore();
   }
