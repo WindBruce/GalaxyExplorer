@@ -162,20 +162,39 @@ export class SpaceState {
     const bind = (action) => (typeof game.binding === 'function' ? game.binding(action) : DEFAULT_BINDINGS[action]);
     if (input.justPressed(bind('scan')) && this.target) this._startScan(this.target);
     if (this.scanning) {
-      this.scanProgress += dt / 1.6;
+      this.scanProgress += dt / Math.max(0.05, state.shipSystem.scanDuration());
       if (this.scanProgress >= 1) this._completeScan();
     }
 
     // --- Weapons ---------------------------------------------------------
-    this.fireCooldown -= dt;
+    this.fireCooldown = Math.max(0, this.fireCooldown - dt);
+    this._rangeWarnTimer = Math.max(0, (this._rangeWarnTimer ?? 0) - dt);
     if (input.buttons.has(0) && this.fireCooldown <= 0 && state.combat.hostiles.length) {
-      this._fireWeapon();
+      const range = state.shipSystem.stats.weaponRange;
+      let nearestD = Infinity;
+      for (const h of state.combat.hostiles) {
+        const d = Math.hypot(h.position.x - shipPos.x, h.position.y - shipPos.y, h.position.z - shipPos.z);
+        if (d < nearestD) nearestD = d;
+      }
+      if (range > 0 && nearestD > range) {
+        this.fireCooldown = 0.25;
+        if (this._rangeWarnTimer <= 0) {
+          this._rangeWarnTimer = 4;
+          game.ui.notify(
+            this.i18n.t('combat.outOfRange'),
+            this.i18n.t('combat.outOfRangeBody', { n: Math.round(nearestD), r: Math.round(range) }),
+            'warn'
+          );
+        }
+      } else {
+        this._fireWeapon();
+      }
     }
 
     // --- Mining ----------------------------------------------------------
     const asteroid = this.scene.nearestAsteroid(shipPos, 90);
     if (input.buttons.has(2) && asteroid) {
-      this._mine(asteroid);
+      this._mine(asteroid, dt);
     } else if (this.miningBeam) {
       this.scene.root.remove(this.miningBeam);
       this.miningBeam = null;
@@ -315,7 +334,7 @@ export class SpaceState {
   // Mining / weapons / combat
   // ---------------------------------------------------------------------
 
-  _mine(asteroid) {
+  _mine(asteroid, dt = 1 / 60) {
     if (!this.miningBeam) {
       this.miningBeam = makeBeam('#ffaa33', 120);
       this.scene.root.add(this.miningBeam);
@@ -329,27 +348,31 @@ export class SpaceState {
     this.miningBeam.scale.set(1, Math.max(0.1, dist / 120), 1);
     this.miningBeam.visible = true;
 
-    if (!this._mineCooldown || this._mineCooldown <= 0) {
-      this._mineCooldown = 0.55;
+    this._mineCooldown = (this._mineCooldown ?? 0) - dt;
+    if (this._mineCooldown <= 0) {
+      const state = this.game.state;
+      const stats = state.shipSystem.stats;
+      this._mineCooldown = state.shipSystem.miningInterval();
       const resources = asteroid.object.userData.resources ?? this.target?.data?.resources ?? [{ id: 'iron', quantity: 100 }];
-      const got = this.game.state.resources.mine(resources, this.game.state.shipSystem.stats.miningYield);
+      const got = state.resources.mine(resources, stats.miningYield);
       const names = Object.entries(got).map(([id, q]) => `${id} +${q}`).join(', ');
       if (names) this.game.ui.notify(this.i18n.t('state.extracted'), names, 'mine');
     }
-    this._mineCooldown -= 1 / 60;
   }
 
   _fireWeapon() {
     const state = this.game.state;
     const stats = state.shipSystem.stats;
     if (stats.damage <= 0) return;
-    this.fireCooldown = 1 / Math.max(0.2, stats.rate ?? 1);
+    this.fireCooldown = 1 / Math.max(0.2, stats.fireRate || 1);
     const bolt = makeBolt('#ff88aa');
     const ship = this.scene.shipObject;
     bolt.position.copy(ship.position).addScaledVector(new THREE.Vector3(0, 0, -1).applyQuaternion(ship.quaternion), 4);
     bolt.lookAt(ship.position.clone().addScaledVector(new THREE.Vector3(0, 0, -1).applyQuaternion(ship.quaternion), 1000));
     bolt.userData.velocity = new THREE.Vector3(0, 0, -1).applyQuaternion(ship.quaternion).multiplyScalar(900);
     bolt.userData.damage = stats.damage;
+    bolt.userData.maxDist = Math.max(50, stats.weaponRange || 900);
+    bolt.userData.travelled = 0;
     this.scene.root.add(bolt);
     this.bolts.push(bolt);
     state.bus.emit('weapon:fired', {});
@@ -383,12 +406,13 @@ export class SpaceState {
       }
     }
 
-    // Expire bolts.
+    // Expire bolts once they have flown beyond weapon range (not from scene origin).
     for (let i = this.bolts.length - 1; i >= 0; i--) {
       const bolt = this.bolts[i];
       bolt.position.addScaledVector(bolt.userData.velocity, dt);
       bolt.userData.life -= dt;
-      if (bolt.userData.life <= 0 || bolt.position.length() > 40000) {
+      bolt.userData.travelled = (bolt.userData.travelled ?? 0) + bolt.userData.velocity.length() * dt;
+      if (bolt.userData.life <= 0 || bolt.userData.travelled > (bolt.userData.maxDist ?? 900)) {
         this.scene.root.remove(bolt);
         this.bolts.splice(i, 1);
       }

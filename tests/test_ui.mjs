@@ -358,6 +358,32 @@ test('analysis modal reports evidence and reconstructed technology', async (t) =
   }
 });
 
+test('archaeology panel offers batch analysis with an AI core and analyses all artifacts', async (t) => {
+  if (!JSDOM) return t.skip('jsdom unavailable');
+  const { window, game, state, restore } = await makeUi();
+  try {
+    const panels = game.ui.panels;
+    const arch = state.archaeology;
+    panels.open('archaeology');
+    const findBatch = () => [...window.document.querySelectorAll('button')].find((b) => /BATCH ANALYSE ALL/.test(b.textContent));
+    assert.equal(findBatch(), undefined, 'basic AI hides batch analysis');
+    panels.close(true);
+
+    state.ship.modules.ai = 'ai_t2';
+    state.shipSystem.recompute();
+    const catalog = arch.catalog;
+    arch.collect(catalog[0].id, state.location.systemId, 's1');
+    arch.collect(catalog[1].id, state.location.systemId, 's2');
+    panels.open('archaeology');
+    const btn = findBatch();
+    assert.ok(btn, 'batch analyse button rendered with AI core');
+    btn.click();
+    assert.equal(arch.analyzed.length, 2, 'batch button analysed both artifacts');
+  } finally {
+    restore();
+  }
+});
+
 test('galactic map overlay shows the selected system and jump state', async (t) => {
   if (!JSDOM) return t.skip('jsdom unavailable');
   const { window, game, state, restore } = await makeUi();

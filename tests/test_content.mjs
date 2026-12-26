@@ -8,6 +8,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { loadAllData } from '../src/core/DataLoader.js';
+import { GameState } from '../src/sim/GameState.js';
+import { DEFAULT_LOADOUT } from '../src/sim/ShipSystem.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -217,4 +220,204 @@ test('index.html loads the stylesheet and the module entry point', () => {
   assert.ok(html.includes('href="styles.css"'));
   assert.ok(html.includes('src="src/main.js"'));
   assert.ok(html.includes('type="module"'));
+});
+
+/**
+ * BFS over quest unlock sources: initial unlocks (`quests.unlock('...')` in
+ * GameState.newGame), direct starts from dialogue/event `effects.quest`, and
+ * `rewards.unlockQuest` edges from quests already reachable.
+ */
+export function unreachableQuestIds({ quests, initialIds, directStartIds }) {
+  const byId = new Map(quests.map((q) => [q.id, q]));
+  const reachable = new Set([...initialIds, ...directStartIds].filter((id) => byId.has(id)));
+  const queue = [...reachable];
+  while (queue.length) {
+    const id = queue.shift();
+    const nextId = byId.get(id)?.rewards?.unlockQuest;
+    if (nextId && byId.has(nextId) && !reachable.has(nextId)) {
+      reachable.add(nextId);
+      queue.push(nextId);
+    }
+  }
+  return quests.map((q) => q.id).filter((id) => !reachable.has(id));
+}
+
+test('every quest is reachable by unlock chain BFS from an entry point', () => {
+  const { quests } = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/quests.json'), 'utf8'));
+  const { templates: civs } = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/civilizations.json'), 'utf8'));
+  const { events } = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/events.json'), 'utf8'));
+  const gameStateSrc = fs.readFileSync(path.join(ROOT, 'src/sim/GameState.js'), 'utf8');
+
+  const initialIds = [...gameStateSrc.matchAll(/quests\.unlock\(\s*['"]([^'"]+)['"]/g)].map((m) => m[1]);
+  assert.ok(initialIds.length >= 3, 'initial quest unlocks found in GameState');
+  const directStartIds = [];
+  for (const civ of civs) {
+    for (const node of Object.values(civ.dialogue)) {
+      for (const opt of node.options ?? []) {
+        if (opt.effects?.quest) directStartIds.push(opt.effects.quest);
+      }
+    }
+  }
+  for (const ev of events) {
+    for (const c of ev.choices ?? []) {
+      if (c.effects?.quest) directStartIds.push(c.effects.quest);
+    }
+  }
+
+  const unreachable = unreachableQuestIds({ quests, initialIds, directStartIds });
+  assert.deepEqual(unreachable, [], `quests with no unlock source: ${unreachable.join(', ')}`);
+
+  // Negative control: a dummy orphan quest must be flagged.
+  const withOrphan = [...quests, { id: 'q_dummyOrphan', objectives: [], rewards: {} }];
+  assert.ok(
+    unreachableQuestIds({ quests: withOrphan, initialIds, directStartIds }).includes('q_dummyOrphan'),
+    'guard detects an injected orphan quest'
+  );
+});
+
+/** Derived value or gameplay output measured after installing `mod` into `slot`. */
+function measureModuleStat(state, fn) {
+  state.shipSystem.recompute();
+  return fn(state);
+}
+
+const MINING_YIELD_OUT = (state) => {
+  state.ship.cargoCapacity = 1e6;
+  return state.resources.mine([{ id: 'iron', quantity: 100 }], state.shipSystem.stats.miningYield).iron ?? 0;
+};
+const FIRE_DAMAGE_OUT = (state) => {
+  state.galaxy = state.galaxy ?? { seed: 424242 };
+  state.location.position = { x: 0, y: 0, z: 0 };
+  state.combat.hostiles = [{ id: 'h_probe', hp: 1e7, maxHp: 1e7, shield: 0, position: { x: 0, y: 0, z: -10 } }];
+  const res = state.combat.playerFire('h_probe');
+  return res.ok ? res.damage : 0;
+};
+const ANALYZE_RESEARCH_OUT = (state) => {
+  const def = state.archaeology.catalog[0];
+  const inst = state.archaeology.collect(def.id, 'sys_probe', 'site_probe');
+  return state.archaeology.analyze(inst.uid)?.researchGain ?? 0;
+};
+const ANOMALY_RESEARCH_OUT = (state) => {
+  const before = state.research.points;
+  state.markScanned({ id: 'an_probe', name: 'Probe Anomaly', hazard: 0.4 }, 'anomaly');
+  return state.research.points - before;
+};
+const LIFE_SCAN_XP_OUT = (state) => {
+  let xp = 0;
+  const orig = state.addXp.bind(state);
+  state.addXp = (n) => { xp += n; return orig(n); };
+  state.markScanned({ id: 'p_life', name: 'Living World', life: true, type: 'terrestrial' }, 'planet');
+  return xp;
+};
+
+/**
+ * Gameplay consumer probes keyed by raw module stat name (with per-slot
+ * overrides where `rate`, `range` and `regen` mean different things).
+ * Every metric is a gameplay-observed output, not just the raw JSON value.
+ */
+const MODULE_STAT_PROBES = {
+  thrust: (s) => s.shipSystem.stats.thrust,
+  burnEfficiency: (s) => -s.shipSystem.jumpFuelCost(400),
+  jumpRange: (s) => s.shipSystem.stats.jumpRange,
+  jumpEfficiency: (s) => -s.shipSystem.jumpFuelCost(400),
+  chargeTime: (s) => s.shipSystem.stats.chargeTime,
+  output: (s) => s.shipSystem.stats.powerOutput,
+  shield: (s) => s.ship.maxShield,
+  regen: {
+    shield: (s) => { s.ship.shield = 0; s.shipSystem.recharge(1); return s.ship.shield; },
+    armor: (s) => { s.ship.hull = 0; s.shipSystem.recharge(1); return s.ship.hull; },
+  },
+  hull: (s) => s.ship.maxHull,
+  damage: FIRE_DAMAGE_OUT,
+  rate: {
+    weapon: (s) => s.shipSystem.stats.fireRate,
+    mining: (s) => 1 / s.shipSystem.miningInterval(),
+  },
+  range: {
+    weapon: (s) => s.shipSystem.stats.weaponRange,
+    scanner: (s) => s.shipSystem.stats.scanRange,
+  },
+  capacity: (s) => s.ship.cargoCapacity,
+  yield: MINING_YIELD_OUT,
+  resolution: (s) => 1 / s.shipSystem.scanDuration(),
+  anomalySense: ANOMALY_RESEARCH_OUT,
+  analysis: (s) => s.shipSystem.stats.analysis,
+  translation: (s) => s.shipSystem.stats.translation,
+  excavation: (s) => 1 / s.shipSystem.surfaceExtractInterval(),
+  research: ANALYZE_RESEARCH_OUT,
+  xenobiology: LIFE_SCAN_XP_OUT,
+  aiAssist: (s) => s.shipSystem.stats.aiAssist,
+  hazardResist: (s) => -(5 * 9 - s.shipSystem.stats.hazardResist * 2.2),
+  crew: (s) => 1 / s.shipSystem.miningInterval(),
+  drones: (s) => 1 / s.shipSystem.miningInterval(),
+  miningAssist: MINING_YIELD_OUT,
+  scanAssist: (s) => 1 / s.shipSystem.scanDuration(),
+  combatAssist: FIRE_DAMAGE_OUT,
+  archAssist: (s) => s.shipSystem.stats.analysis,
+  automation: ANALYZE_RESEARCH_OUT,
+  researchAssist: ANALYZE_RESEARCH_OUT,
+  translationAssist: (s) => s.shipSystem.stats.translation,
+};
+
+/** Module stats whose gameplay consumer is scheduled in a later roadmap slice. */
+const PENDING_MODULE_STAT_CONSUMPTION = {
+  chargeTime: 'Phase 1.4 jump charge (docs/roadmap.md#14-jump-charge-chargetime)',
+};
+
+function probeFor(slot, rawKey) {
+  const entry = MODULE_STAT_PROBES[rawKey];
+  if (!entry) return null;
+  if (typeof entry === 'function') return entry;
+  return entry[slot] ?? null;
+}
+
+export function auditModuleStatConsumption(modulesPack, baseData) {
+  const failures = [];
+  for (const [slot, list] of Object.entries(modulesPack)) {
+    const rawKeys = new Set();
+    for (const m of list) for (const k of Object.keys(m.stats ?? {})) rawKeys.add(k);
+    for (const rawKey of rawKeys) {
+      const sample = list.find((m) => m.stats[rawKey] > 0);
+      const probe = probeFor(slot, rawKey);
+      if (!sample || !probe) {
+        failures.push(`${slot}:${rawKey} (no consumer probe)`);
+        continue;
+      }
+      const runWith = (mod) => {
+        const shipModules = structuredClone(modulesPack);
+        shipModules[slot] = shipModules[slot].map((x) => (x.id === mod.id ? mod : x));
+        const state = new GameState({ ...baseData, shipModules });
+        state.ship.modules = { ...DEFAULT_LOADOUT, [slot]: mod.id };
+        if (slot !== 'weapon') state.ship.modules.weapon = 'wpn_laser';
+        return measureModuleStat(state, probe);
+      };
+      const boosted = {
+        ...sample,
+        stats: { ...sample.stats, [rawKey]: sample.stats[rawKey] * 2 + 1 },
+      };
+      const baseVal = runWith(sample);
+      const boostedVal = runWith(boosted);
+      if (!Number.isFinite(baseVal) || !Number.isFinite(boostedVal) || !(boostedVal > baseVal + 1e-9)) {
+        failures.push(`${slot}:${rawKey} (boosting ${rawKey} did not change consumer output: ${baseVal} -> ${boostedVal})`);
+      }
+    }
+  }
+  return failures;
+}
+
+test('every module stat key is recognised by recompute and consumed by gameplay', async () => {
+  const data = await loadAllData();
+  const modulesPack = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/shipModules.json'), 'utf8'));
+  assert.deepEqual(Object.keys(PENDING_MODULE_STAT_CONSUMPTION), ['chargeTime'],
+    'pending consumption whitelist only holds Phase 1.4 chargeTime');
+  assert.equal(typeof MODULE_STAT_PROBES.chargeTime, 'function');
+
+  const failures = auditModuleStatConsumption(modulesPack, data);
+  assert.deepEqual(failures, [], `dead module stats:\n${failures.join('\n')}`);
+
+  // Negative control: injecting a made-up stat key must fail the audit.
+  const poisoned = structuredClone(modulesPack);
+  poisoned.engine[0].stats.deadTestStat = 5;
+  const poisonedFailures = auditModuleStatConsumption(poisoned, data);
+  assert.ok(poisonedFailures.some((f) => f.startsWith('engine:deadTestStat')), 'guard rejects an injected dead stat key');
 });

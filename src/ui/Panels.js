@@ -575,6 +575,24 @@ export class Panels {
     inv.appendChild(h('h3', null, T('arch.inventory')));
     const unanalyzed = arch.collected.filter((i) => !i.analyzed);
     const analyzed = arch.analyzed;
+    if (unanalyzed.length && arch.canBatchAnalyze()) {
+      const batchBtn = h('button', 'btn small primary', T('arch.batchAnalyze', { n: unanalyzed.length }));
+      batchBtn.onclick = () => {
+        const res = arch.analyzeAll();
+        if (!res.ok) {
+          this.game.ui.notify(T('notify.cannotAnalyse'), this.i18n.reason(res), 'warn');
+          return;
+        }
+        this.game.ui.notify(
+          T('arch.batchComplete'),
+          T('arch.batchSummary', { n: res.count, s: res.succeeded, r: res.researchGain }),
+          'good'
+        );
+        this.close(true);
+        this.open('archaeology');
+      };
+      inv.appendChild(batchBtn);
+    }
     if (!arch.collected.length) {
       inv.appendChild(h('div', 'card-sub', T('arch.none')));
     }

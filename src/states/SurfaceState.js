@@ -129,7 +129,7 @@ export class SurfaceState {
     // --- Resource extraction --------------------------------------------
     const node = this._nearestNode(6.5);
     if (input.buttons.has(0) && node) {
-      this._extract(node);
+      this._extract(node, dt);
     } else if (this.beam) {
       this.beam.visible = false;
     }
@@ -196,7 +196,7 @@ export class SurfaceState {
     return best;
   }
 
-  _extract(node) {
+  _extract(node, dt = 1 / 60) {
     if (!this.beam) {
       this.beam = makeBeam('#ffaa33', 8);
       this.scene.root.add(this.beam);
@@ -208,10 +208,11 @@ export class SurfaceState {
       this.character.position.z
     );
     this.beam.lookAt(node.position);
-    this.mineCooldown -= 1 / 60;
+    this.mineCooldown -= dt;
     if (this.mineCooldown <= 0) {
-      this.mineCooldown = 0.5;
-      const got = this.scene.mineNode(node, this.game.state.shipSystem.stats.miningYield);
+      const state = this.game.state;
+      this.mineCooldown = state.shipSystem.surfaceExtractInterval();
+      const got = this.scene.mineNode(node, state.shipSystem.surfaceYield());
       if (got?.amount > 0) {
         this.game.ui.notify(
           this.i18n.t('state.extracted'),

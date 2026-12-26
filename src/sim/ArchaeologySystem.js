@@ -87,10 +87,39 @@ export class ArchaeologySystem {
   analysisChance(artifactDef) {
     const stats = this.state.shipSystem.stats;
     const skill = this.state.skills.getEffects();
-    const base = 0.35 + (stats.analysis - 1) * 0.25 + (stats.translation - 1) * 0.12;
+    const aiBonus = Math.max(0, (stats.aiAssist ?? 1) - 1) * 0.05
+      + Math.max(0, (stats.automation ?? 0) - 1) * 0.06;
+    const base = 0.35 + (stats.analysis - 1) * 0.25 + (stats.translation - 1) * 0.12 + aiBonus;
     const tierPenalty = (artifactDef.tier - 1) * 0.06;
     const bonus = (skill.bonuses?.analysis ?? 0) * 0.3 + (skill.bonuses?.translation ?? 0) * 0.2;
     return Math.max(0.05, Math.min(0.98, base + bonus - tierPenalty));
+  }
+
+  /** Batch analysis requires an analytical AI core (beyond Basic Ship Intelligence). */
+  canBatchAnalyze() {
+    return (this.state.shipSystem.stats.automation ?? 0) > 1;
+  }
+
+  /** Analyse every unanalysed artefact in one batch. */
+  analyzeAll() {
+    if (!this.canBatchAnalyze()) {
+      return { ok: false, reason: 'Requires an analytical AI core', reasonKey: 'arch.batchRequiresAI' };
+    }
+    const pending = this.instances.filter((i) => !i.analyzed);
+    if (!pending.length) {
+      return { ok: false, reason: 'Nothing left to analyse', reasonKey: 'arch.nothingToAnalyse' };
+    }
+    const results = [];
+    let researchGain = 0;
+    let succeeded = 0;
+    for (const inst of pending) {
+      const res = this.analyze(inst.uid);
+      if (!res.ok) continue;
+      results.push(res);
+      researchGain += res.researchGain;
+      if (res.success) succeeded += 1;
+    }
+    return { ok: true, count: results.length, succeeded, researchGain, results };
   }
 
   /**
@@ -112,7 +141,9 @@ export class ArchaeologySystem {
     instance.analyzed = true;
     instance.analyzedAt = this.state.clock.stardate;
 
-    const researchGain = Math.round((def.tier * 90 + 60) * this.state.shipSystem.stats.research);
+    const stats = this.state.shipSystem.stats;
+    const automationYield = 1 + Math.max(0, (stats.automation ?? 0) - 1) * 0.08;
+    const researchGain = Math.round((def.tier * 90 + 60) * stats.research * automationYield);
     this.state.research.points += researchGain;
     this.state.addXp(def.tier * 120 + 80);
 

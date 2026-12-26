@@ -113,6 +113,63 @@ test('weapons fire repeatedly and destroy hostiles', async (t) => {
   }
 });
 
+test('asteroid mining cooldown tracks dt and miningRate rather than frame count', async (t) => {
+  if (!(await loadJsdom())) return t.skip('jsdom unavailable');
+  const { game, state, dom } = await boot();
+  try {
+    const space = game.states.current;
+    const asteroid = space.scene.bodies.find((b) => b.kind === 'asteroid');
+    const target = { ...asteroid, world: asteroid.object.getWorldPosition(new THREE.Vector3()) };
+    space.scene.shipObject.position.copy(asteroid.object.position);
+    state.ship.cargoCapacity = 100000;
+    let ticks = 0;
+    const origMine = state.resources.mine.bind(state.resources);
+    state.resources.mine = (...args) => { ticks++; return origMine(...args); };
+
+    for (let i = 0; i < 16; i++) space._mine(target, 0.1); // 1.6s of simulated time
+    const baseTicks = ticks;
+    assert.ok(baseTicks >= 5, `1.6s at base mining cadence yields multiple ticks (got ${baseTicks})`);
+
+    ticks = 0;
+    state.ship.modules.mining = 'min_t3';
+    state.shipSystem.recompute();
+    for (let i = 0; i < 16; i++) space._mine(target, 0.1);
+    assert.ok(ticks > baseTicks, `higher miningRate extracts faster (${ticks} > ${baseTicks})`);
+  } finally {
+    dom.restore();
+  }
+});
+
+test('weapon fire cooldown uses fireRate and out-of-range hostiles block firing with a warning', async (t) => {
+  if (!(await loadJsdom())) return t.skip('jsdom unavailable');
+  const { game, state, dom } = await boot();
+  try {
+    state.tech.unlockFromArtifact('wpn_laser');
+    state.shipSystem.install('wpn_laser');
+    const space = game.states.current;
+    space.scene.shipObject.position.set(0, 0, 0);
+    space.scene.shipObject.quaternion.identity();
+    state.location.position = { x: 0, y: 0, z: 0 };
+    state.shipSystem.stats.fireRate = 4;
+    space._fireWeapon();
+    assert.ok(Math.abs(space.fireCooldown - 0.25) < 1e-9, 'fireCooldown is 1 / fireRate');
+    space.bolts = [];
+    state.combat.spawn(1, 'pirate');
+    const foe = state.combat.hostiles[0];
+    foe.position = { x: 0, y: 0, z: -1800 }; // beyond wpn_laser range 900
+    game.input.buttons.add(0);
+    run(space, 0.5);
+    assert.equal(space.bolts.length, 0, 'no bolts fired at out-of-range target');
+    assert.ok(game.notifications.some((n) => n.title === 'Out of weapon range'), 'HUD warns out of weapon range');
+
+    foe.position = { x: 0, y: 0, z: -300 };
+    run(space, 0.3);
+    assert.ok(space.bolts.length > 0 || foe.hp < foe.maxHp || foe.shield < foe.maxShield, 'fires once target is in range');
+  } finally {
+    dom.restore();
+  }
+});
+
 test('docking at a station opens services and refuelling costs credits', async (t) => {
   if (!(await loadJsdom())) return t.skip('jsdom unavailable');
   const { game, state, dom } = await boot();

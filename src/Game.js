@@ -396,10 +396,7 @@ export class Game {
       this.state.player.playtime += dt;
       this.state.civs.update(dt);
       this.states.update(dt);
-      const s = this.state.ship;
-      if (s.shield < s.maxShield) {
-        s.shield = Math.min(s.maxShield, s.shield + this.state.shipSystem.stats.shieldRegen * dt);
-      }
+      this.state.shipSystem.recharge(dt);
     }
 
     // HUD module summary (throttled).

@@ -115,6 +115,18 @@ export class CombatSystem {
       : this.hostiles[0];
     if (!target) return { ok: false, reason: 'No target', reasonKey: 'combat.noTarget' };
 
+    const playerPos = this.state.location.position;
+    if (playerPos && (stats.weaponRange ?? 0) > 0) {
+      const dist = Math.hypot(
+        target.position.x - playerPos.x,
+        target.position.y - playerPos.y,
+        target.position.z - playerPos.z
+      );
+      if (dist > stats.weaponRange) {
+        return { ok: false, reason: 'Out of weapon range', reasonKey: 'combat.outOfRange' };
+      }
+    }
+
     const rng = new Rng((this.state.galaxy.seed ^ hashString(target.id + this.state.clock.stardate)) >>> 0);
     const damage = stats.damage * rng.float(0.85, 1.15);
     let remaining = damage;

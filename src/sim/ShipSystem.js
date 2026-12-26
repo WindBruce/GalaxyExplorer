@@ -27,6 +27,12 @@ export const SLOT_PRIMARY_STAT = {
 
 export const SLOTS = Object.keys(SLOT_PRIMARY_STAT);
 
+/** Module stats that act as multipliers (1 = baseline, 1.4 = +40%) on parent stats. */
+export const ASSIST_STATS = new Set([
+  'miningAssist', 'scanAssist', 'combatAssist',
+  'researchAssist', 'translationAssist', 'archAssist',
+]);
+
 export const DEFAULT_LOADOUT = {
   engine: 'eng_chem',
   ftl: 'ftl_t1',
@@ -127,15 +133,17 @@ export class ShipSystem {
     }
 
     const s = {
-      thrust: 0, jumpRange: 0, jumpEfficiency: 1, chargeTime: 6,
+      thrust: 0, jumpRange: 0, jumpEfficiency: 1, chargeTime: 0,
       powerOutput: 0, powerDraw: 0,
       shield: 0, shieldRegen: 0, hull: 0, hullRegen: 0,
       damage: 0, fireRate: 0, weaponRange: 0,
       cargoCapacity: 0, miningYield: 1, miningRate: 1,
       scanRange: 1, scanResolution: 1, anomalySense: 1,
       analysis: 1, translation: 1, excavation: 1,
-      research: 1, xenobiology: 1, aiAssist: 1, automation: 1,
-      hazardResist: 1, drones: 0, mass: 0,
+      research: 1, xenobiology: 1, aiAssist: 1, automation: 0,
+      hazardResist: 1, drones: 0, mass: 0, burnEfficiency: 0,
+      miningAssist: 1, scanAssist: 1, combatAssist: 1,
+      researchAssist: 1, translationAssist: 1, archAssist: 1,
     };
 
     // Module data uses compact stat names that collide between slots
@@ -156,11 +164,26 @@ export class ShipSystem {
       const alias = SLOT_STAT_ALIAS[slot] ?? {};
       for (const [rawKey, v] of Object.entries(m.stats ?? {})) {
         const k = alias[rawKey] ?? rawKey;
-        if (k in s) s[k] += v;
+        if (ASSIST_STATS.has(k)) s[k] *= v;
+        else if (k in s) s[k] += v;
       }
       s.mass += m.mass ?? 0;
       s.powerDraw += m.powerDraw ?? 0;
     }
+
+    // `chargeTime`, `burnEfficiency` and `automation` are single-slot ratings
+    // rather than stacked sums; default when no slot supplies them.
+    if (s.chargeTime <= 0) s.chargeTime = 6;
+    if (s.burnEfficiency <= 0) s.burnEfficiency = 1;
+
+    // Module assists multiply their parent derived stats.
+    s.miningYield *= s.miningAssist;
+    s.damage *= s.combatAssist;
+    s.research *= s.researchAssist;
+    s.translation *= s.translationAssist;
+    s.analysis *= s.archAssist;
+    // Drone bays and life-support crew both add hands for extraction work.
+    s.miningRate *= 1 + 0.04 * s.drones;
 
     // Skill tree modifiers.
     const skill = this.state.skills.getEffects();
@@ -218,17 +241,38 @@ export class ShipSystem {
 
   /** Fuel cost in units for a jump of `ly` light years. */
   jumpFuelCost(distanceLy) {
-    const eff = Math.max(0.2, this.stats.jumpEfficiency);
+    const eff = Math.max(0.2, this.stats.jumpEfficiency) * Math.max(0.25, this.stats.burnEfficiency);
     const base = 2 + Math.pow(Math.max(0, distanceLy), 0.82) * 0.055;
-    return Math.ceil(base / eff);
+    return Math.max(1, Math.ceil(base / eff));
   }
 
   /** Maximum jump distance given current fuel. */
   maxJumpDistance() {
-    const eff = Math.max(0.2, this.stats.jumpEfficiency);
+    const eff = Math.max(0.2, this.stats.jumpEfficiency) * Math.max(0.25, this.stats.burnEfficiency);
     const fuel = this.state.ship.fuel;
     const effectiveFuel = fuel * eff;
     return Math.max(0, Math.pow(Math.max(0, (effectiveFuel - 2) / 0.055), 1 / 0.82));
+  }
+
+  /** Seconds a full orbital scan takes, from drone scan assist and scanner resolution. */
+  scanDuration() {
+    const factor = Math.max(0.2, this.stats.scanAssist) * (1 + 0.08 * Math.max(0, this.stats.scanResolution - 1));
+    return 1.6 / factor;
+  }
+
+  /** Seconds between asteroid extraction ticks in space. */
+  miningInterval() {
+    return 0.55 / Math.max(0.2, this.stats.miningRate);
+  }
+
+  /** Seconds between surface node extraction ticks (excavation gear speeds it up). */
+  surfaceExtractInterval() {
+    return 0.5 / Math.max(0.2, this.stats.miningRate * this.stats.excavation);
+  }
+
+  /** Surface node yield multiplier (excavation gear improves recovery per cycle). */
+  surfaceYield() {
+    return this.stats.miningYield * (0.8 + 0.2 * this.stats.excavation);
   }
 
   applyDamage(amount, type = 'kinetic') {
