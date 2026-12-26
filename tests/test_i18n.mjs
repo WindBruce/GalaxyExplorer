@@ -17,6 +17,8 @@ import { installDom } from './helpers/dom.mjs';
 import { loadI18nPacks, loadAllData } from '../src/core/DataLoader.js';
 import { i18n, LOCALES } from '../src/core/I18n.js';
 import { Settings } from '../src/ui/Settings.js';
+import { GameState } from '../src/sim/GameState.js';
+import { ARCHIVE_CATEGORIES, CATEGORY_LABELS } from '../src/sim/ArchiveSystem.js';
 import { STAR_CLASSES, PLANET_TYPES, generateSystem } from '../src/world/StarSystemGenerator.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -276,3 +278,34 @@ test('generated prose tables are fully translated', async () => {
       want('content.ruinTail.5');
       assert.deepEqual(miss, [], 'generated prose tables are translated');
     });
+
+test('zh hypotheses and archive category labels render Chinese, never hardcoded English', async () => {
+  const [data, i18nPacks] = await Promise.all([loadAllData(), loadI18nPacks()]);
+  const state = new GameState(data);
+  state.newGame('i18n-hypotheses', 'Lingua');
+  for (const evId of ['evSunderingWar', 'evStarKilling', 'evVanishing', 'evCoreSignal', 'evShepherd']) {
+    state.archaeology.eventEvidence[evId] = new Set(['art_a', 'art_b']);
+  }
+  const hyps = state.archaeology.hypotheses();
+  assert.equal(hyps.length, 3, 'fixture evidence produces all three hypotheses');
+  for (const hyp of hyps) {
+    assert.ok(!('title' in hyp) && !('text' in hyp), 'simulation returns keys, not hardcoded prose');
+    const zhTitle = i18nPacks.zh[hyp.titleKey];
+    const zhText = i18nPacks.zh[hyp.textKey];
+    const enTitle = i18nPacks.en[hyp.titleKey];
+    assert.ok(zhTitle && zhText && enTitle, 'hypothesis keys exist in both locales');
+    assert.match(zhTitle, /[一-龥]/, `zh hypothesis title is Chinese: ${zhTitle}`);
+    assert.match(zhText, /[一-龥]/, `zh hypothesis text is Chinese: ${zhText}`);
+    assert.notEqual(zhTitle, enTitle, 'zh title differs from en title');
+  }
+
+  assert.deepEqual(Object.keys(CATEGORY_LABELS), ARCHIVE_CATEGORIES, 'every archive category has a label key');
+  for (const cat of ARCHIVE_CATEGORIES) {
+    const key = CATEGORY_LABELS[cat];
+    assert.ok(key.startsWith('archive.cat.'), 'label is an archive.cat.* i18n key');
+    const zhLabel = i18nPacks.zh[key];
+    assert.ok(zhLabel && i18nPacks.en[key], `category key ${key} exists in both locales`);
+    assert.match(zhLabel, /[一-龥]/, `zh category label is Chinese: ${zhLabel}`);
+    assert.doesNotMatch(zhLabel, /[A-Za-z]{3,}/, `zh category label has no English words: ${zhLabel}`);
+  }
+});

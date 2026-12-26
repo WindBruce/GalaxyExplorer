@@ -636,7 +636,7 @@ export class Panels {
       const sec = h('div', 'panel-section');
       sec.appendChild(h('h3', null, T('arch.hypotheses')));
       for (const hyp of hyps) {
-        const c = card(hyp.title, T('arch.hypConfidence', { p: (hyp.confidence * 100).toFixed(0) }), hyp.text);
+        const c = card(T(hyp.titleKey), T('arch.hypConfidence', { p: (hyp.confidence * 100).toFixed(0) }), T(hyp.textKey));
         sec.appendChild(c);
       }
       body.appendChild(sec);
@@ -771,9 +771,9 @@ export class Panels {
     const overview = h('div', 'panel-section');
     overview.appendChild(h('h3', null, T('archive.coverage')));
     const grid = h('div', 'grid three');
-    for (const [cat, label] of Object.entries(CATEGORY_LABELS)) {
+    for (const [cat, labelKey] of Object.entries(CATEGORY_LABELS)) {
       const c = h('div', 'res-chip');
-      c.append(h('span', null, label), h('span', 'qty', String(counts[cat] ?? 0)));
+      c.append(h('span', null, T(labelKey)), h('span', 'qty', String(counts[cat] ?? 0)));
       grid.appendChild(c);
     }
     overview.appendChild(grid);
@@ -784,7 +784,7 @@ export class Panels {
       const entries = state.archive.byCategory(cat);
       if (!entries.length) continue;
       const sec = h('div', 'panel-section');
-      sec.appendChild(h('h3', null, T('archive.count', { label: CATEGORY_LABELS[cat], n: entries.length })));
+      sec.appendChild(h('h3', null, T('archive.count', { label: T(CATEGORY_LABELS[cat]), n: entries.length })));
       for (const e of entries) {
         sec.appendChild(card(e.name, T('archive.recorded', {
           sd: e.discoveredAt?.toFixed?.(1) ?? e.discoveredAt,

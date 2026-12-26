@@ -280,7 +280,11 @@ export class ArchaeologySystem {
     })) };
   }
 
-  /** Conflicting-evidence "hypotheses" the player can form from the evidence. */
+  /**
+   * Conflicting-evidence "hypotheses" the player can form from the evidence.
+   * Returns i18n keys only so the simulation stays locale-agnostic; the UI
+   * translates `titleKey` / `textKey` through `i18n.t()`.
+   */
   hypotheses() {
     const out = [];
     const rec = this.eventRecords();
@@ -293,24 +297,24 @@ export class ArchaeologySystem {
     if (war && war.status !== 'unknown' && kill && kill.status !== 'unknown') {
       out.push({
         id: 'hyp_warTimestamps',
-        title: 'The war records do not agree',
-        text: 'Korrathi records claim the star-killings. Veshari observations predate them. One of the two civilisations was not measuring time the way we do.',
+        titleKey: 'arch.hyp.warTimestamps.title',
+        textKey: 'arch.hyp.warTimestamps.text',
         confidence: Math.min(1, (war.evidence.length + kill.evidence.length) / 6),
       });
     }
     if (vanish && vanish.status !== 'unknown') {
       out.push({
         id: 'hyp_notCollapse',
-        title: 'It was not a collapse',
-        text: 'Nine centuries of orderly silence is not the signature of catastrophe. Civilisations ended in a sequence, and the sequence was chosen.',
+        titleKey: 'arch.hyp.notCollapse.title',
+        textKey: 'arch.hyp.notCollapse.text',
         confidence: Math.min(1, vanish.evidence.length / 5),
       });
     }
     if (core && core.status !== 'unknown' && shepherd && shepherd.status !== 'unknown') {
       out.push({
         id: 'hyp_waiting',
-        title: 'Something was waiting',
-        text: 'The network answered a signal that predated its own architecture. The question was prepared in advance. The network was a test.',
+        titleKey: 'arch.hyp.waiting.title',
+        textKey: 'arch.hyp.waiting.text',
         confidence: Math.min(1, (core.evidence.length + shepherd.evidence.length) / 6),
       });
     }

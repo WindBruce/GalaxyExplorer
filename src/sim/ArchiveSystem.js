@@ -10,19 +10,20 @@ export const ARCHIVE_CATEGORIES = [
   'event', 'anomaly', 'phenomenon', 'resource', 'technology', 'region',
 ];
 
+/** Category id -> interface i18n key; render with `i18n.t(CATEGORY_LABELS[cat])`. */
 export const CATEGORY_LABELS = {
-  civilization: 'Civilisations',
-  species: 'Species',
-  planet: 'Planets',
-  star: 'Stars',
-  artifact: 'Artifacts',
-  ruin: 'Ruins & Sites',
-  event: 'Historical Events',
-  anomaly: 'Anomalies',
-  phenomenon: 'Phenomena',
-  resource: 'Resources',
-  technology: 'Technologies',
-  region: 'Regions',
+  civilization: 'archive.cat.civilization',
+  species: 'archive.cat.species',
+  planet: 'archive.cat.planet',
+  star: 'archive.cat.star',
+  artifact: 'archive.cat.artifact',
+  ruin: 'archive.cat.ruin',
+  event: 'archive.cat.event',
+  anomaly: 'archive.cat.anomaly',
+  phenomenon: 'archive.cat.phenomenon',
+  resource: 'archive.cat.resource',
+  technology: 'archive.cat.technology',
+  region: 'archive.cat.region',
 };
 
 export class ArchiveSystem {
