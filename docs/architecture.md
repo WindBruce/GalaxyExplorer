@@ -7,7 +7,7 @@ how it scales.
 
 ```
 npm start     # http://localhost:8080
-npm test      # 123 headless tests (simulation, content, UI, render, playthrough, roadmap)
+npm test      # 133 headless tests (simulation, content, UI, render, playthrough, roadmap)
 npm run check # node --check over every source file
 ```
 
@@ -265,6 +265,8 @@ simulation.
 | `tests/test_simulation.mjs` | 31 tests: galaxy determinism, system variety, new-game invariants, module stats + gating, cargo limits, skills, research, artifact analysis → evidence → mystery stages, quests (incl. orphan-chain reachability), civ reputation/dialogue/markets, events, combat, FTL, save round trip |
 | `tests/test_module_stats.mjs` | 8 tests: recharge/hull regen, `*Assist` multipliers, drone/excavation cadence, burn efficiency, xenobiology/anomaly first-scan rewards, AI batch analysis, weapon range gate |
 | `tests/test_phase1.mjs` | 10 tests: jump charge timing/cancel/refund/save safety, `evidenceChance` hypotheses, `precisionDating` age bands, `matterRelay`, `probabilityWeapons`, `overdrive`, `xenotechIntegration`, `trade`/`espionage` markets |
+| `tests/test_phase2.mjs` | 9 tests: wreck meshes & localised salvage prompts, danger/reputation encounter rates + grace/station bubbles, zealot/ancient gates, travelling hostile projectiles, archetype models & HUD shield/hull bars, persisted map bookmarks & filter highlights, JSON save export/import UI |
+| `tests/test_i18n.mjs` | 3 tests (incl. 7 subtests): key parity, no dead/missing keys, content-pack translation coverage, and Chinese-only hypothesis & archive category labels |
 | `tests/test_content.mjs` | 16 tests: every relative import resolves, every DOM id referenced by JS exists in `index.html`, all packs are well-formed, no dangling references, quest unlock BFS and zero-pending consumer audits for module stats, skill bonuses and tech capabilities |
 | `tests/test_ui.mjs` | 14 tests: jsdom drives the real HUD, all nine panels, batch artefact analysis, farsight/espionage/cultural-insight UI, dialogue, events, station/trade, analysis, galactic map and main menu |
 | `tests/test_scenes.mjs` | 8 tests: real Three.js scene construction, animation loops, controls, object factories |

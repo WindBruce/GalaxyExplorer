@@ -9,7 +9,7 @@
 
 ```bash
 npm start      # http://localhost:8080
-npm test       # 123 个无头测试
+npm test       # 133 个无头测试
 npm run check  # 跨平台语法检查全部源文件（scripts/check.mjs）
 npm run test:browser  # 真实浏览器冒烟测试（Chrome、Edge 或 Playwright 的 Chromium）
 ```

@@ -137,7 +137,7 @@ refunds fuel. Charging is transient and never serialised into saves.
 
 ---
 
-## Phase 2 — Combat & risk loop, shipped-feature wrap-up
+## Phase 2 — Combat & risk loop, shipped-feature wrap-up (completed)
 
 1. **Visible, salvageable wrecks.** `CombatSystem.wrecks` currently only exists in
    data — players press `E` blind within 140 units. Render each wreck in

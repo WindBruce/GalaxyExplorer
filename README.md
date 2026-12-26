@@ -10,7 +10,7 @@ vendored in `vendor/`.
 
 ```bash
 npm start      # http://localhost:8080
-npm test       # 123 headless tests
+npm test       # 133 headless tests
 npm run check  # cross-platform syntax check of every source file (scripts/check.mjs)
 npm run test:browser  # real-browser smoke test (Chrome, Edge or Playwright's Chromium)
 ```

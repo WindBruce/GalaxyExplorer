@@ -6,7 +6,7 @@
 
 ```
 npm start     # http://localhost:8080
-npm test      # 123 个无头测试（模拟、内容、界面、渲染、通关）
+npm test      # 133 个无头测试（模拟、内容、界面、渲染、通关）
 npm run check # 对每个源文件执行 node --check
 ```
 
@@ -238,6 +238,8 @@ data/i18n/content/zh.json  内容包的叙述文本 -> 中文文本
 | `tests/test_simulation.mjs` | 31 个测试：银河确定性、系统多样性、新游戏不变量、模块属性与门槛、货舱上限、技能、研究、遗物分析 → 证据 → 谜团阶段、任务（含孤儿任务链可达性）、文明声望 / 对话 / 市场、事件、战斗、跃迁、存档往返 |
 | `tests/test_module_stats.mjs` | 8 个测试：护盾与船体回复、`*Assist` 乘区、无人机与发掘节奏、引擎燃效、异星生物/异常首次扫描奖励、AI 批量分析、武器射程限制 |
 | `tests/test_phase1.mjs` | 10 个测试：跳跃蓄力计时 / 取消退款 / 存档安全、`evidenceChance` 假设证据、`precisionDating` 年龄带、`matterRelay`、暴击与超载推力、`xenotechIntegration`、`trade`/`espionage` 市场 |
+| `tests/test_phase2.mjs` | 9 个测试：残骸网格与本地化打捞提示、危险度 / 声望遭遇率与跳跃宽限期 / 空间站安全泡、狂热者 / 古代机兵刷新门槛、飞行中的敌方弹道伤害、敌舰分型建模与血盾条、书签持久化与筛选高亮、JSON 存档导入导出界面 |
+| `tests/test_i18n.mjs` | 3 个顶层测试（含 7 个子测试）：键一致性、无死键 / 缺键、内容包翻译覆盖率，以及中文界面下假说与档案分类无英文硬编码 |
 | `tests/test_content.mjs` | 16 个测试：每个相对 import 都能解析、JS 引用的每个 DOM id 都存在于 `index.html`、所有内容包格式良好、内容中无悬空引用、任务解锁 BFS 可达性，以及模块属性 / 技能 bonuses / 科技 capability 零豁免消费审计 |
 | `tests/test_ui.mjs` | 14 个测试：jsdom 驱动真实的 HUD、全部九个面板、批量文物分析、farsight / 间谍 / 文化洞察界面、对话、事件、空间站 / 贸易、分析、银河地图与主菜单 |
 | `tests/test_scenes.mjs` | 8 个测试：真实 Three.js 场景构建、动画循环、控制器、对象工厂 |
