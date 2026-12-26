@@ -645,6 +645,23 @@ test('a contract pays its signing bonus only once', () => {
   assert.equal(restored.player.xp, xpAfterFirst, 'the bonus stays paid after a load');
 });
 
+test('orphan quests q_derelict and q_ashenSalvage unlock through quest chains and start', () => {
+  const state = freshState('orphan-chain');
+  assert.ok(state.quests.unlocked.includes('q_fuelRun'));
+  assert.equal(state.quests.start('q_fuelRun').ok, true);
+  assert.equal(state.quests.complete('q_fuelRun').ok, true);
+  assert.ok(state.quests.unlocked.includes('q_derelict'), 'q_fuelRun unlocks q_derelict');
+  assert.ok(state.quests.available().some((q) => q.id === 'q_derelict'), 'q_derelict appears in available contracts');
+  assert.equal(state.quests.start('q_derelict').ok, true, 'q_derelict resolves targets and starts');
+
+  // q_salvageRun is offered directly by Ashen Remnant dialogue (`effects.quest`).
+  assert.equal(state.quests.start('q_salvageRun').ok, true);
+  assert.equal(state.quests.complete('q_salvageRun').ok, true);
+  assert.ok(state.quests.unlocked.includes('q_ashenSalvage'), 'q_salvageRun unlocks q_ashenSalvage');
+  assert.ok(state.quests.available().some((q) => q.id === 'q_ashenSalvage'));
+  assert.equal(state.quests.start('q_ashenSalvage').ok, true, 'q_ashenSalvage resolves targets and starts');
+});
+
 test('a new game starts at level one with the opening credits', () => {
   const state = freshState('opening-seed');
   assert.equal(state.player.level, 1, 'the opening does not level the player up');

@@ -117,7 +117,7 @@
         { "type": "collectResource", "resource": "ancientAlloy", "count": 6, "desc": "Recover 6 ancient alloy" },
         { "type": "discoverRuin", "count": 2, "desc": "Catalogue two ruins" }
       ],
-      "rewards": { "credits": 20000, "research": 200, "reputation": 5, "xp": 500 }
+      "rewards": { "credits": 20000, "research": 200, "reputation": 5, "xp": 500, "unlockQuest": "q_ashenSalvage" }
     },
 
     {
@@ -188,7 +188,7 @@
         { "type": "collectResource", "resource": "hydrogen", "count": 50, "desc": "Deliver 50 hydrogen" },
         { "type": "returnTo", "civ": "terranConcord", "desc": "Dock with a Concord station" }
       ],
-      "rewards": { "credits": 8000, "research": 80, "resources": { "hydrogen": 20 }, "reputation": 3, "xp": 220 }
+      "rewards": { "credits": 8000, "research": 80, "resources": { "hydrogen": 20 }, "reputation": 3, "xp": 220, "unlockQuest": "q_derelict" }
     },
 
     {
@@ -203,7 +203,7 @@
         { "type": "collectResource", "resource": "ancientAlloy", "count": 4, "desc": "Recover 4 ancient alloy" },
         { "type": "returnTo", "civ": "ashenRemnant", "desc": "Return the salvage to the Remnant" }
       ],
-      "rewards": { "credits": 15000, "research": 220, "reputation": 7, "xp": 480, "unlockQuest": "q_salvageRun" }
+      "rewards": { "credits": 15000, "research": 220, "reputation": 7, "xp": 480 }
     }
   ]
 }

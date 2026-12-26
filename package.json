@@ -8,7 +8,7 @@
     "start": "node server.js",
     "test": "node --import ./tests/helpers/register.mjs --test \"tests/*.mjs\"",
     "test:browser": "node tests/browser/smoke.mjs",
-    "check": "for f in $(find src -name \"*.js\"); do node --check \"$f\" || exit 1; done && echo \"syntax ok\""
+    "check": "node scripts/check.mjs"
   },
   "engines": {
     "node": ">=18"
