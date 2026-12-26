@@ -42,10 +42,19 @@ export class GalacticMapUI {
       const el = document.getElementById(`map-filter-${key}`);
       if (!el) continue;
       el.onclick = () => {
-        const cur = this.scene?.filter?.[key];
+        const cur = this.scene ? !!this.scene.filter?.[key] : el.classList.contains('primary');
         this.scene?.setFilter({ [key]: !cur });
         el.classList.toggle('primary', !cur);
+        if (this.scene) this._syncFilterButtons();
       };
+    }
+  }
+
+  /** Keep filter button highlight classes consistent with scene.filter. */
+  _syncFilterButtons() {
+    for (const key of ['visited', 'jumpable', 'bookmarked', 'farsight']) {
+      const el = document.getElementById(`map-filter-${key}`);
+      if (el) el.classList.toggle('primary', !!this.scene?.filter?.[key]);
     }
   }
 
@@ -69,6 +78,7 @@ export class GalacticMapUI {
         if (mapScene?.filter?.farsight) mapScene.setFilter({ farsight: false });
       }
     }
+    this._syncFilterButtons();
     if (!this.game.state.ftl.jumping) this.hideJumpCharge();
     this.updateSelection(mapState.selectedId);
   }
@@ -157,6 +167,9 @@ export class GalacticMapUI {
       }),
     ];
     document.getElementById('mi-stats').innerHTML = stats.map((s) => `<div>${s}</div>`).join('');
+
+    const pinBtn = document.getElementById('map-pin');
+    if (pinBtn) pinBtn.classList.toggle('primary', !!this.scene?.bookmarks?.has?.(sys.id));
 
     const jumpBtn = document.getElementById('map-jump');
     const charging = !!this.game.state.ftl.jumping;

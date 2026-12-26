@@ -35,7 +35,7 @@ Docs: [`docs/design.md`](docs/design.md) (the game) ·
 | Space combat & risk | Danger/region/reputation-driven encounters (post-jump grace + station safety bubble), 4 distinct hostile models, visible tracer bolts, target shield/hull bars, glowing salvage beacons |
 | Ship upgrades | 14 slots, 57 modules, derived stats, power budget |
 | Character progression | XP, levels, 41 skills across 8 archetypes |
-| Galaxy map | 3D region cloud, jump range ring, route preview, system dossier, click to select |
+| Galaxy map | 3D region cloud, jump range ring, route preview, system dossier, click to select, persistent system bookmarks (`PIN`) with 3D markers and synced filter highlights |
 | Alien ruins | 5 extinct civilisations, ruin sites, artifact excavation |
 | Alien civilisations | 4 living cultures with dialogue, trade, reputation, politics |
 | Quests | 14 quests with typed objectives and unlock chains |

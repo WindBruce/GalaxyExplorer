@@ -356,6 +356,9 @@ export class GameState {
     if (!save.location || typeof save.location !== 'object') return 'The save has no location';
     if (typeof save.location.systemId !== 'string') return 'The save has no system';
     if (!save.galaxy || typeof save.galaxy !== 'object') return 'The save has no galaxy';
+    if (save.galaxy.bookmarks !== undefined && !Array.isArray(save.galaxy.bookmarks)) {
+      return 'The save has a broken bookmarks list';
+    }
     const seed = save.galaxy.seed;
     if (typeof seed !== 'number' && typeof seed !== 'string') return 'The save has no galaxy seed';
     // The sections the state reads back have to have the shape it expects.
@@ -425,6 +428,7 @@ export class GameState {
         const s = this.galaxy.getSystem(id);
         if (s) s.surveyed = true;
       }
+      galaxy.bookmarks = new Set((save.galaxy.bookmarks ?? []).filter((id) => galaxy.getSystem(id)));
       this.location.systemId = system.id;
       this.location.system = system;
       this.location.planetId = save.location.planetId ?? null;

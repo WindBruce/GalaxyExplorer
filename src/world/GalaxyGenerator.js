@@ -32,6 +32,8 @@ export class Galaxy {
     /** @type {Array<object>} ordered list of ids */
     this.order = [];
     this._byRegion = new Map();
+    /** @type {Set<string>} player-pinned system ids (persisted in saves) */
+    this.bookmarks = new Set();
     this._build();
   }
 
@@ -288,12 +290,25 @@ export class Galaxy {
     }));
   }
 
+  /** Toggle a star-system bookmark; returns whether it is now bookmarked. */
+  toggleBookmark(id) {
+    if (!id || !this.getSystem(id)) return false;
+    if (this.bookmarks.has(id)) this.bookmarks.delete(id);
+    else this.bookmarks.add(id);
+    return this.bookmarks.has(id);
+  }
+
+  isBookmarked(id) {
+    return this.bookmarks.has(id);
+  }
+
   serialize() {
     return {
       seed: this.seed,
       discovered: this.order.filter((id) => this.systems.get(id).discovered),
       visited: this.order.filter((id) => this.systems.get(id).visited),
       surveyed: this.order.filter((id) => this.systems.get(id).surveyed),
+      bookmarks: [...this.bookmarks],
     };
   }
 }

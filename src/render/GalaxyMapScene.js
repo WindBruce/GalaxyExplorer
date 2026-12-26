@@ -26,7 +26,8 @@ export class GalaxyMapScene {
     this.rangeMesh = null;
     this.time = 0;
     this.filter = { visited: false, jumpable: false, bookmarked: false, farsight: false };
-    this.bookmarks = new Set();
+    this.bookmarks = state.galaxy.bookmarks ?? new Set();
+    this.bookmarkGroup = null;
 
     this.camera = new THREE.PerspectiveCamera(55, 1, 0.5, 4000);
     this.camera.position.set(0, 26, 30);
@@ -90,11 +91,13 @@ export class GalaxyMapScene {
       if (o.material) o.material.dispose?.();
     });
     this.root.clear();
+    this.bookmarkGroup = null;
   }
 
   /** Build the point cloud from the galaxy. */
   build() {
     const galaxy = this.state.galaxy;
+    this.bookmarks = galaxy.bookmarks ?? (galaxy.bookmarks = new Set());
     // Remember which galaxy this snapshot belongs to: a new game or a loaded
     // save replaces the galaxy, and the map has to be built again.
     this.galaxy = galaxy;
@@ -179,6 +182,7 @@ export class GalaxyMapScene {
     coreGlow.name = 'coreGlow';
     this.root.add(coreGlow);
 
+    this.updateBookmarkMarkers();
     this.setSelected(this.state.location.systemId);
     this.applyFilter();
     return this;
@@ -186,10 +190,53 @@ export class GalaxyMapScene {
 
   toggleBookmark(id) {
     if (!id) return false;
-    if (this.bookmarks.has(id)) this.bookmarks.delete(id);
-    else this.bookmarks.add(id);
+    const now = this.state.galaxy?.toggleBookmark
+      ? this.state.galaxy.toggleBookmark(id)
+      : !this.bookmarks.has(id);
+    if (!this.state.galaxy?.toggleBookmark) {
+      if (now) this.bookmarks.add(id);
+      else this.bookmarks.delete(id);
+    }
+    this.updateBookmarkMarkers();
     this.applyFilter();
-    return this.bookmarks.has(id);
+    return now;
+  }
+
+  /** Re-read bookmarks from the galaxy (after load/new game) and redraw markers. */
+  syncBookmarks() {
+    if (this.state.galaxy?.bookmarks) this.bookmarks = this.state.galaxy.bookmarks;
+    this.updateBookmarkMarkers();
+    this.applyFilter();
+  }
+
+  /** Draw visible gold markers on every bookmarked system. */
+  updateBookmarkMarkers() {
+    if (this.bookmarkGroup) {
+      this.root.remove(this.bookmarkGroup);
+      for (const m of this.bookmarkGroup.children) {
+        m.geometry.dispose();
+        m.material.dispose();
+      }
+      this.bookmarkGroup = null;
+    }
+    this.bookmarkGroup = new THREE.Group();
+    this.bookmarkGroup.name = 'bookmarks';
+    const markers = [];
+    for (const id of this.bookmarks) {
+      const s = this.state.galaxy.getSystem(id);
+      if (!s) continue;
+      const mesh = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.42, 0),
+        new THREE.MeshBasicMaterial({ color: 0xffd166, wireframe: true, transparent: true, opacity: 0.95, depthWrite: false })
+      );
+      mesh.position.set(s.position.x, s.position.y * 0.55 + 0.7, s.position.z);
+      mesh.name = `bookmark:${s.id}`;
+      mesh.userData.systemId = s.id;
+      this.bookmarkGroup.add(mesh);
+      markers.push(mesh);
+    }
+    this.bookmarkMarkers = markers;
+    this.root.add(this.bookmarkGroup);
   }
 
   setFilter(partial) {
@@ -318,6 +365,7 @@ export class GalaxyMapScene {
     if (this.points) this.points.material.uniforms.uTime.value = this.time;
     if (this.rangeMesh) this.rangeMesh.rotation.y += dt * 0.1;
     if (this.routeLine) this.routeLine.material.opacity = 0.55 + 0.35 * Math.sin(this.time * 3);
+    for (const m of this.bookmarkMarkers ?? []) m.rotation.y += dt * 1.4;
   }
 
   /** Focus the camera on a system. */

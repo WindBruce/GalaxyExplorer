@@ -29,6 +29,7 @@ export class MapState {
       this.scene = new GalaxyMapScene(game.state);
       this.scene.build();
     } else {
+      this.scene.syncBookmarks?.();
       this.scene.updateRangeMesh();
       this.scene.updateRoute();
     }

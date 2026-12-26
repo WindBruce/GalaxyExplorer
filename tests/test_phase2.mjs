@@ -12,6 +12,8 @@ import { GameState } from '../src/sim/GameState.js';
 import { makeWreck, makeHostileShip } from '../src/render/Objects.js';
 import { Rng } from '../src/core/Random.js';
 import { HUD } from '../src/ui/HUD.js';
+import { GalaxyMapScene } from '../src/render/GalaxyMapScene.js';
+import { GalacticMapUI } from '../src/ui/GalacticMapUI.js';
 import { SpaceState } from '../src/states/SpaceState.js';
 import { installDom } from './helpers/dom.mjs';
 
@@ -213,6 +215,71 @@ test('hostile archetypes have distinct procedural models and HUD shows shield/hu
       target: { name: 'Acheron', label: 'Terrestrial', distance: 900, scanned: false },
     });
     assert.equal(document.getElementById('target-combat').classList.contains('hidden'), true);
+  } finally {
+    dom.restore();
+  }
+});
+
+test('bookmarks persist in Galaxy saves and draw markers on the map', async (t) => {
+  const dom = await installDom('<html><body><canvas id="c"></canvas></body></html>');
+  if (!dom) return t.skip('jsdom unavailable');
+  try {
+    const state = freshState('bookmark-state');
+    const ids = state.galaxy.allSystems().slice(0, 3).map((s) => s.id);
+    assert.equal(state.galaxy.toggleBookmark(ids[0]), true);
+    assert.equal(state.galaxy.toggleBookmark(ids[1]), true);
+    assert.equal(state.galaxy.toggleBookmark(ids[0]), false);
+    state.galaxy.toggleBookmark(ids[0]);
+    assert.equal(state.galaxy.toggleBookmark('missing_system'), false);
+
+    const serialized = JSON.parse(JSON.stringify(state.serialize()));
+    assert.deepEqual(serialized.galaxy.bookmarks.sort(), [ids[0], ids[1]].sort());
+
+    const loaded = freshState('other-seed');
+    assert.equal(loaded.deserialize(serialized), true);
+    assert.deepEqual([...loaded.galaxy.bookmarks].sort(), [ids[0], ids[1]].sort());
+
+    const scene = new GalaxyMapScene(loaded).build();
+    assert.equal(scene.bookmarks.size, 2, 'scene bookmarks reflect loaded galaxy');
+    assert.equal(scene.root.getObjectByName(`bookmark:${ids[0]}`)?.userData.systemId, ids[0]);
+    assert.ok(scene.toggleBookmark(ids[2]));
+    assert.ok(loaded.galaxy.isBookmarked(ids[2]), 'scene bookmark writes through to Galaxy');
+    assert.ok(scene.root.getObjectByName(`bookmark:${ids[2]}`), 'marker mesh added for new bookmark');
+    scene.dispose();
+  } finally {
+    dom.restore();
+  }
+});
+
+test('reopening the galactic map restores filter button highlight classes', async (t) => {
+  const dom = await installDom('index.html');
+  if (!dom) return t.skip('jsdom unavailable');
+  try {
+    const state = freshState('map-filter-state');
+    const i18n = new I18n().load(packs);
+    i18n.locale = 'en';
+    const fakeGame = { state, i18n, ui: {} };
+    const ui = new GalacticMapUI(fakeGame);
+    const scene = {
+      filter: { visited: true, jumpable: false, bookmarked: true, farsight: false },
+      bookmarks: state.galaxy.bookmarks,
+      setFilter(partial) { Object.assign(this.filter, partial); },
+      toggleBookmark: () => false,
+      focus() {},
+    };
+    const mapState = { selectedId: state.location.systemId, jump() {} };
+    ui.show(scene, mapState);
+    assert.equal(document.getElementById('map-filter-visited').classList.contains('primary'), true);
+    assert.equal(document.getElementById('map-filter-bookmarked').classList.contains('primary'), true);
+    assert.equal(document.getElementById('map-filter-jumpable').classList.contains('primary'), false);
+
+    // Clicking toggles both the filter and the highlight, and stays in sync on reopen.
+    document.getElementById('map-filter-visited').click();
+    assert.equal(scene.filter.visited, false);
+    assert.equal(document.getElementById('map-filter-visited').classList.contains('primary'), false);
+    scene.setFilter({ jumpable: true });
+    ui.show(scene, mapState);
+    assert.equal(document.getElementById('map-filter-jumpable').classList.contains('primary'), true);
   } finally {
     dom.restore();
   }
